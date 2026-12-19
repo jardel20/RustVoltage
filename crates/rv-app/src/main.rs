@@ -116,9 +116,7 @@ fn main() -> anyhow::Result<()> {
     let dir_audio = rv_core::audio::default_dir()
         .unwrap_or_else(|| std::env::temp_dir().join("rustvoltage-audio"));
     let motor = rt
-        .block_on(tokio::task::spawn_blocking(move || {
-            rv_core::audio::AudioEngine::new(dir_audio)
-        }))
+        .block_on(rt.spawn_blocking(move || rv_core::audio::AudioEngine::new(dir_audio)))
         .map(MotorAudio::novo)
         .context("não consegui preparar o áudio")?;
 

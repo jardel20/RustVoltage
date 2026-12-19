@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/rv-dbus", "crates/rv-core", "crates/rv-helper", "crates/rv-app", "crates/rv-cli"]
 
 [workspace.package]
-version = "0.0.2"
+version = "0.0.3"
 edition = "2024"
 license = "MIT"
 rust-version = "1.85"

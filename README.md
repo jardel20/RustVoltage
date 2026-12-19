@@ -87,11 +87,11 @@ O módulo instala o app, o helper e a política D-Bus e polkit, além do serviç
 1. No `flake.nix` do seu sistema (`/etc/nixos`), adicione a entrada:
 
    ```nix
-   inputs.rustvoltage.url = "github:jardel20/RustVoltage/v0.0.2";
+   inputs.rustvoltage.url = "github:jardel20/RustVoltage/v0.0.3";
    inputs.rustvoltage.inputs.nixpkgs.follows = "nixpkgs";
    ```
 
-   Troque `v0.0.2` pela tag desejada (ou omita para seguir a branch `main`).
+   Troque `v0.0.3` pela tag desejada (ou omita para seguir a branch `main`).
    Para desenvolver com uma cópia local, use `git+file:///caminho/para/RustVoltage`
    (evite `path:`, que copia também `target/` para o store).
 
