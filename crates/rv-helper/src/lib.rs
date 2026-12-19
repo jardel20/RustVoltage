@@ -3,8 +3,11 @@
 
 pub mod authz;
 pub mod engine;
+pub mod hwscan;
+pub mod memtest;
 pub mod service;
 pub mod sleep;
+pub mod smart;
 pub mod state;
 pub mod sysfs;
 pub mod travel;
@@ -13,7 +16,7 @@ use std::sync::Arc;
 
 use rv_dbus::{BUS_NAME, OBJECT_PATH};
 
-pub use engine::{Config, Engine};
+pub use engine::{Config, Engine, Tools};
 
 /// Versão do crate, exposta na propriedade `Version`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

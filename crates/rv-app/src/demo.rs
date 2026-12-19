@@ -167,6 +167,7 @@ fn configurar_demo(ui: &AppWindow, lang: &str) {
         camera: true,
         usb_charging: true,
         fan_mode: true,
+        flip_to_boot: true,
         kbd_backlight: true,
         brightness: true,
         mic_mute_led: true,
@@ -196,6 +197,7 @@ fn configurar_demo(ui: &AppWindow, lang: &str) {
         model: texto("Bateria 83GM"),
         serial: texto("DEMO-0001"),
         charge_mode: texto("Long_Life"),
+        charge_limit: 100,
         conservation_on: true,
         travel: TravelVm {
             active: false,
@@ -234,7 +236,8 @@ fn configurar_demo(ui: &AppWindow, lang: &str) {
         fn_lock: false,
         camera_on: true,
         usb_charging_on: false,
-        fan_mode: texto("Modo 1 (somente leitura)"),
+        fan_mode_value: 1,
+        flip_to_boot_on: false,
         kbd_backlight: 1,
         kbd_backlight_max: 2,
         brightness_percent: 62,
@@ -324,6 +327,7 @@ fn configurar_demo(ui: &AppWindow, lang: &str) {
     });
 
     app.set_actions(ActionStates::default());
+    configurar_demo_novas_telas(&app);
 
     // ---- Ações: alteram o estado simulado ----
     let w = ui.as_weak();
@@ -672,6 +676,131 @@ fn aplicar_estado_carregador(ui: &AppWindow, estado: &str) {
 }
 
 // Estado degradado: helper ausente, capacidades faltando, lista vazia e avisos.
+/// Dados falsos para as telas Áudio, Diagnóstico e Saúde do SSD (sem nada pessoal).
+fn configurar_demo_novas_telas(app: &AppState) {
+    let eq: [f32; 10] = [3.0, 2.0, 1.0, 0.0, -0.5, 0.0, 0.5, 1.0, 2.0, 2.5];
+    app.set_audio(AudioVm {
+        output_enabled: true,
+        preset: AudioPresetVm::Dynamic,
+        eq_gains: ModelRc::new(VecModel::from(eq.to_vec())),
+        noise_suppression: false,
+        conference: ConferenceVm::Normal,
+        pipewire_running: true,
+        engine_running: true,
+        output_running: true,
+        input_running: false,
+        output_target: texto("Alto-falantes internos (demonstração)"),
+        input_target: SharedString::default(),
+        error: SharedString::default(),
+        applying: false,
+    });
+
+    let detalhe = |rotulo: &str, valor: &str, status: DiagStatusVm| DiagDetailVm {
+        label: texto(rotulo),
+        value: texto(valor),
+        status,
+    };
+    let cartao = |kind: &str,
+                  status: DiagStatusVm,
+                  resumo: &str,
+                  ultima: &str,
+                  detalhes: Vec<DiagDetailVm>| DiagCardVm {
+        kind: texto(kind),
+        status,
+        summary: texto(resumo),
+        last_run: texto(ultima),
+        details: ModelRc::new(VecModel::from(detalhes)),
+        running: false,
+        percent: 0,
+        progress: SharedString::default(),
+    };
+    let data = "18/12/2026 22:10";
+    app.set_diag(ModelRc::new(VecModel::from(vec![
+        cartao(
+            "memory",
+            DiagStatusVm::Pass,
+            "Nenhum erro na memória testada.",
+            data,
+            vec![detalhe("Memória testada", "512 MB", DiagStatusVm::Pass)],
+        ),
+        cartao(
+            "disk",
+            DiagStatusVm::Warning,
+            "Disco com um aviso: reserva abaixo do ideal.",
+            data,
+            vec![
+                detalhe("Autoteste curto", "Concluído", DiagStatusVm::Pass),
+                detalhe("Reserva disponível", "88 %", DiagStatusVm::Warning),
+                detalhe("Erros de mídia", "0", DiagStatusVm::Pass),
+            ],
+        ),
+        cartao(
+            "battery",
+            DiagStatusVm::Pass,
+            "Bateria saudável (97 %).",
+            data,
+            vec![detalhe("Saúde", "97 %", DiagStatusVm::Pass)],
+        ),
+        cartao(
+            "cpu",
+            DiagStatusVm::Pass,
+            "Estresse de 45 s sem erros. Pico de 82 °C.",
+            data,
+            vec![detalhe("Pico", "82 °C", DiagStatusVm::Pass)],
+        ),
+        cartao(
+            "thermal",
+            DiagStatusVm::Warning,
+            "Um sensor passou de 85 °C em algum momento.",
+            data,
+            vec![detalhe(
+                "Sensor mais quente",
+                "86 °C",
+                DiagStatusVm::Warning,
+            )],
+        ),
+        cartao(
+            "wireless",
+            DiagStatusVm::Pass,
+            "Rede sem fio conectada.",
+            data,
+            Vec::new(),
+        ),
+        cartao(
+            "firmware",
+            DiagStatusVm::Skipped,
+            "Não foi possível consultar o fwupd.",
+            "",
+            Vec::new(),
+        ),
+        cartao("full", DiagStatusVm::None, "", "", Vec::new()),
+    ])));
+
+    let pontos_desgaste: Vec<f32> = (0..12).map(|i| 2.0 + i as f32 * 0.17).collect();
+    let pontos_gravado: Vec<f32> = (0..12).map(|i| 6.0 + ((i * 7) % 9) as f32).collect();
+    app.set_ssd_wear_series(serie(&pontos_desgaste, 0.0, 10.0, " %", "01/12", "18/12"));
+    app.set_ssd_written_series(serie(&pontos_gravado, 0.0, 20.0, " GB", "01/12", "18/12"));
+    app.set_ssd_devices(ModelRc::new(VecModel::from(vec![SsdDeviceVm {
+        device: texto("/dev/nvme0"),
+        model: texto("SSD NVMe de demonstração"),
+        protocol: texto("nvme"),
+        capacity: texto("512 GB"),
+        wear_percent: 4,
+        spare_percent: 100,
+        spare_threshold: 10,
+        written: texto("11,8 TB"),
+        read: texto("19,2 TB"),
+        power_on_hours: 1260,
+        power_cycles: 214,
+        unsafe_shutdowns: 9,
+        media_errors: 0,
+        temperature: 41.0,
+        smart: SsdSmartVm::Ok,
+        error: SharedString::default(),
+    }])));
+    app.set_ssd_notice(SharedString::default());
+}
+
 fn aplicar_estado_degradado(ui: &AppWindow) {
     let app = ui.global::<AppState>();
     let mut caps = app.get_caps();
@@ -770,6 +899,9 @@ pub fn pagina_de(nome: &str) -> Page {
         "battery" => Page::Battery,
         "power" => Page::Power,
         "devices" => Page::Devices,
+        "audio" => Page::Audio,
+        "diagnostics" => Page::Diagnostics,
+        "ssd" => Page::Ssd,
         "history" => Page::History,
         "rules" => Page::Rules,
         "system" => Page::System,

@@ -3,7 +3,7 @@
 // Regra: dados que mudam vêm do Rust (`in property`); ações do usuário são `callback`s.
 
 // Telas (a ordem é a da barra lateral).
-export enum Page { home, battery, power, devices, history, rules, system, settings }
+export enum Page { home, battery, power, devices, audio, history, rules, diagnostics, ssd, system, settings }
 
 // Estado de carga reportado pela bateria.
 export enum ChargeState { unknown, charging, discharging, full, not-charging }
@@ -16,6 +16,18 @@ export enum HelperState { ok, missing, outdated, error }
 
 // Tipo de mensagem do toast e de banners.
 export enum ToastKind { info, success, warning, error }
+
+// Predefinição de saída do áudio (`AudioVm.preset`). `off` = aprimoramento desligado.
+export enum AudioPresetVm { off, dynamic, movie, music, voice, laptop-speakers, custom }
+
+// Modo de conferência do microfone (`AudioVm.conference`).
+export enum ConferenceVm { normal, only-my-voice, room-many-voices, custom }
+
+// Situação de um teste do Hardware Scan. `none` = nunca executado.
+export enum DiagStatusVm { none, pass, warning, fail, skipped, cancelled }
+
+// Resultado do SMART do SSD. `unknown` = não informado pelo dispositivo.
+export enum SsdSmartVm { unknown, ok, fail }
 
 // Tipo de condição de uma regra. `none` = slot vazio.
 export enum RuleCondition { none, on-ac, on-battery, battery-below, battery-above, wifi-same, wifi-different, cpu-above }
@@ -35,7 +47,8 @@ export struct Capabilities {
     fn-lock: bool,
     camera: bool,
     usb-charging: bool,
-    fan-mode: bool,                 // leitura do modo do ventilador
+    fan-mode: bool,                 // ventilador com modos controláveis (fan_mode)
+    flip-to-boot: bool,             // atributo Flip to Boot existe nesta máquina
     kbd-backlight: bool,
     brightness: bool,
     mic-mute-led: bool,
@@ -74,6 +87,7 @@ export struct BatteryVm {
     model: string,
     serial: string,
     charge-mode: string,            // "Fast" | "Standard" | "Long_Life" | "" (ausente)
+    charge-limit: int,              // limite de carga em %: 80..99 ativo; 100 = sem limite ou indisponível
     conservation-on: bool,          // conservation_mode (quando existir)
     travel: TravelVm,
 }
@@ -118,11 +132,67 @@ export struct DevicesVm {
     fn-lock: bool,
     camera-on: bool,
     usb-charging-on: bool,          // carregamento USB com o notebook desligado
-    fan-mode: string,               // texto legível do modo do ventilador, somente leitura
+    fan-mode-value: int,            // 0, 1 ou 4 (preferências); 2 = limpeza em andamento; -1 = indisponível
+    flip-to-boot-on: bool,          // Flip to Boot ligado (quando a capacidade existe)
     kbd-backlight: int,             // 0..kbd-backlight-max
     kbd-backlight-max: int,
     brightness-percent: int,        // 0..100
     mic-mute-led-on: bool,
+}
+
+// Equalizador e microfone (tela Áudio).
+export struct AudioVm {
+    output-enabled: bool,           // aprimoramento de saída ligado (preset diferente de off)
+    preset: AudioPresetVm,
+    eq-gains: [float],              // 10 bandas, em dB (-12..12), de 31 Hz a 16 kHz
+    noise-suppression: bool,
+    conference: ConferenceVm,
+    pipewire-running: bool,
+    engine-running: bool,
+    output-running: bool,
+    input-running: bool,
+    output-target: string,          // nome do alto-falante/fone em uso ("" = padrão)
+    input-target: string,
+    error: string,                  // último erro do motor, já em pt-BR
+    applying: bool,                 // uma aplicação está em curso
+}
+
+// Um teste do Hardware Scan (um cartão).
+export struct DiagDetailVm {
+    label: string,
+    value: string,
+    status: DiagStatusVm,
+}
+
+export struct DiagCardVm {
+    kind: string,                   // memory | disk | battery | cpu | thermal | wireless | firmware | full
+    status: DiagStatusVm,
+    summary: string,                // resumo do backend (pt-BR)
+    last-run: string,               // "" = nunca executado
+    details: [DiagDetailVm],
+    running: bool,
+    percent: int,                   // 0..100 durante a execução
+    progress: string,               // mensagem de progresso
+}
+
+// SSD: uma linha por dispositivo lido pelo helper.
+export struct SsdDeviceVm {
+    device: string,                 // /dev/nvme0, /dev/sda...
+    model: string,
+    protocol: string,
+    capacity: string,               // ex.: "512 GB"; "" = desconhecida
+    wear-percent: int,              // -1 = desconhecido
+    spare-percent: int,             // reserva disponível, -1 = desconhecido
+    spare-threshold: int,           // limite do fabricante, -1 = desconhecido
+    written: string,                // ex.: "12,4 TB"; "" = desconhecido
+    read: string,
+    power-on-hours: int,            // -1 = desconhecido
+    power-cycles: int,
+    unsafe-shutdowns: int,
+    media-errors: int,
+    temperature: float,             // °C; -1 = desconhecido
+    smart: SsdSmartVm,
+    error: string,                  // motivo quando não foi possível ler este dispositivo
 }
 
 // Informações do sistema (somente leitura).
@@ -244,6 +314,10 @@ export struct ActionStates {
     rule-save: ActionStatus,
     profile-save: ActionStatus,
     settings: ActionStatus,
+    fan-mode: ActionStatus,
+    fan-clean: ActionStatus,
+    charge-limit: ActionStatus,
+    flip-to-boot: ActionStatus,
 }
 
 export global AppState {
@@ -264,6 +338,13 @@ export global AppState {
     in property <[UserProfileVm]> profiles;
     in property <SettingsVm> settings;
     in property <ActionStates> actions;
+    in property <AudioVm> audio;
+    in property <[DiagCardVm]> diag;
+    in property <[SsdDeviceVm]> ssd-devices;
+    in property <SeriesVm> ssd-wear-series;         // desgaste (%) ao longo dos dias
+    in property <SeriesVm> ssd-written-series;      // GB gravados por dia
+    in property <string> ssd-notice;                // "" quando a leitura está ok
+    in-out property <bool> pixel-test-on: false;    // teste de pixels em tela cheia (overlay)
 
     // ---- Toast (Rust: preencha message/kind e incremente serial) ----
     in property <string> toast-message;
@@ -298,4 +379,18 @@ export global AppState {
     callback set-setting-bool(string, bool);            // chave, valor
     callback set-setting-int(string, int);              // chave, valor
     callback copy-system-info();
+    callback set-charge-limit(int);                     // 80..100 (100 = sem limite)
+    callback set-fan-mode(int);                         // 0 | 1 | 4
+    callback fan-dust-cleaning(int);                    // segundos (1..600)
+    callback set-flip-to-boot(bool);
+    callback audio-set-output(bool);
+    callback audio-set-preset(string);                  // off | dynamic | movie | music | voice | laptop | custom
+    callback audio-set-band(int, float);                // banda 0..9, ganho em dB
+    callback audio-set-noise(bool);
+    callback audio-set-conference(string);              // normal | solo | sala
+    callback audio-refresh();
+    callback diag-run(string);                          // tipo do teste (memory, disk, ..., full)
+    callback diag-cancel(string);
+    callback ssd-refresh();
+    callback pixel-test-changed(bool);                  // Rust entra/sai da tela cheia
 }

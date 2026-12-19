@@ -5,6 +5,8 @@ import { Card } from "../components/card.slint";
 import { ToggleRow } from "../components/toggle-row.slint";
 import { StyledSlider } from "../components/slider.slint";
 import { Stepper } from "../components/stepper.slint";
+import { SegmentedControl } from "../components/segmented-control.slint";
+import { Button } from "../components/button.slint";
 import { Badge } from "../components/badge.slint";
 import { Banner } from "../components/banner.slint";
 import { InfoRow } from "../components/info-row.slint";
@@ -15,6 +17,8 @@ export component DevicesPage inherits Rectangle {
     opacity: 0;
     init => { self.opacity = 1; }
     animate opacity { duration: Theme.anim-normal; }
+    // Minutos da limpeza de poeira escolhidos na tela (1 a 10).
+    in-out property <int> limpeza-minutos: 2;
 
     Flickable {
         width: parent.width;
@@ -56,7 +60,8 @@ export component DevicesPage inherits Rectangle {
                         HorizontalLayout {
                             spacing: 12px;
                             Text {
-                                wrap: word-wrap;
+                                wrap: no-wrap;
+                                min-width: self.preferred-width;
                                 text: @tr("Keyboard backlight");
                                 color: AppState.caps.kbd-backlight ? Theme.text : Theme.text-disabled;
                                 font-size: Theme.font-body;
@@ -157,26 +162,106 @@ export component DevicesPage inherits Rectangle {
                 }
             }
 
-            // Ventilador: somente leitura até o comportamento do firmware estar confirmado.
-            Card {
+            // Ventilador: modos de preferência e limpeza de poeira (temporária).
+            if AppState.caps.fan-mode : Card {
                 title: @tr("Fan");
-                subtitle: @tr("Read only. Changing the fan mode is not yet safe on this machine.");
+                subtitle: @tr("Choose the fan profile. Dust cleaning runs at full speed for a while and then returns to the previous mode.");
                 has-icon: true;
                 icon: @image-url("../icons/phosphor/fan.svg");
+                VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: @tr("Mode");
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                    }
+                    SegmentedControl {
+                        options: [@tr("Super silent"), @tr("Standard"), @tr("Efficient cooling")];
+                        current: AppState.devices.fan-mode-value == 0 ? 0
+                            : (AppState.devices.fan-mode-value == 1 ? 1
+                            : (AppState.devices.fan-mode-value == 4 ? 2 : -1));
+                        is-enabled: AppState.helper.state == HelperState.ok && !AppState.actions.fan-mode.busy && AppState.devices.fan-mode-value != 2;
+                        picked(i) => { AppState.set-fan-mode(i == 0 ? 0 : (i == 1 ? 1 : 4)); }
+                    }
+                    if AppState.devices.fan-mode-value == 2 : Text {
+                        text: @tr("Dust cleaning in progress. The fan returns to the previous mode by itself.");
+                        color: Theme.warning;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                    if AppState.devices.fan-mode-value < 0 : Text {
+                        text: @tr("The current fan mode cannot be read on this machine.");
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                    if AppState.helper.state != HelperState.ok : Text {
+                        text: @tr("Needs the RustVoltage helper.");
+                        color: Theme.warning;
+                        font-size: Theme.font-small;
+                    }
+                    if AppState.actions.fan-mode.error != "" : Text {
+                        text: AppState.actions.fan-mode.error;
+                        color: Theme.danger;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                }
                 HorizontalLayout {
                     spacing: 12px;
                     Text {
-                        text: AppState.caps.fan-mode ? AppState.devices.fan-mode : @tr("Unavailable");
-                        color: AppState.caps.fan-mode ? Theme.text : Theme.text-disabled;
+                        text: @tr("Dust cleaning");
+                        color: Theme.text;
                         font-size: Theme.font-body;
                         font-weight: 600;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                     }
-                    Badge {
-                        text: @tr("Read only");
-                        tint: Theme.warning;
+                    Stepper {
+                        value: root.limpeza-minutos;
+                        minimum: 1;
+                        maximum: 10;
+                        suffix: " min";
+                        is-enabled: !AppState.actions.fan-clean.busy && AppState.devices.fan-mode-value != 2;
+                        changed(v) => { root.limpeza-minutos = v; }
                     }
+                    Button {
+                        text: @tr("Start");
+                        icon: @image-url("../icons/phosphor/broom.svg");
+                        busy: AppState.actions.fan-clean.busy;
+                        is-enabled: AppState.helper.state == HelperState.ok && AppState.devices.fan-mode-value != 2;
+                        clicked => { AppState.fan-dust-cleaning(root.limpeza-minutos * 60); }
+                    }
+                }
+                Text {
+                    text: @tr("Temporary action: it is not saved as a preference. The fan stays at full speed for the chosen time, then returns to the mode above.");
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                if AppState.actions.fan-clean.error != "" : Text {
+                    text: AppState.actions.fan-clean.error;
+                    color: Theme.danger;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+
+            if AppState.caps.flip-to-boot : Card {
+                title: @tr("Startup");
+                subtitle: @tr("Firmware option. Changes are written to the machine's firmware.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/arrows-clockwise.svg");
+                ToggleRow {
+                    icon: @image-url("../icons/phosphor/arrows-clockwise.svg");
+                    title: @tr("Flip to Boot");
+                    description: @tr("Starts the notebook when the lid is opened.");
+                    checked: AppState.devices.flip-to-boot-on;
+                    busy: AppState.actions.flip-to-boot.busy;
+                    error: AppState.actions.flip-to-boot.error;
+                    unavailable: AppState.helper.state == HelperState.ok ? "" : @tr("Needs the RustVoltage helper.");
+                    toggled(v) => { AppState.set-flip-to-boot(v); }
                 }
             }
 

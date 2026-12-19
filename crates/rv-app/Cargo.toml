@@ -11,6 +11,7 @@ path = "src/main.rs"
 [dependencies]
 rv-core.workspace = true
 rv-dbus.workspace = true
+serde_json.workspace = true
 slint.workspace = true
 zbus.workspace = true
 tokio.workspace = true

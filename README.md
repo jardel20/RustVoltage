@@ -3,16 +3,25 @@
 Utilitário para notebooks Lenovo no Linux, no estilo do Lenovo Vantage. Escrito em Rust com
 interface Slint, pensado primeiro para o **NixOS** e para o Wayland (compositor Niri).
 
-> Status: em desenvolvimento (fases 0 a 7 do `PLANO.md`).
+> Status: em desenvolvimento (versão 0.0.2; fases 0 a 7 do `PLANO.md`).
 
 ## O que faz
 
 - **Início e Bateria**: estado de carga, saúde e modo de carga (conservação e tipos de carga).
 - **Energia**: perfis via `power-profiles-daemon`, EPP e turbo da CPU (avançado) e brilho.
-- **Dispositivos**: Fn Lock, câmera, carregamento por USB e ventilador, quando o modelo expõe
-  esses controles.
+- **Bateria**: limite de carga de 80 a 100% (o firmware para em cerca de 80%; abaixo disso não é possível).
+- **Dispositivos**: Fn Lock, câmera, carregamento por USB, Flip to Boot e ventilador (modo de
+  preferência e limpeza de poeira temporária), quando o modelo expõe esses controles.
+- **Áudio**: aprimoramento de saída com predefinições e equalizador de 10 bandas, supressão de
+  ruído e modos de conferência do microfone, pelo PipeWire. A supressão de ruído só liga ou
+  desliga nesta versão do PipeWire.
+- **Diagnóstico (Hardware Scan)**: testes de memória, disco (SMART), bateria, CPU, temperatura,
+  rede sem fio e firmware, além de teste de pixels e de teclado na própria tela.
+- **Saúde do SSD**: desgaste, reserva, bytes gravados, horas ligado, erros de mídia e temperatura,
+  com gráficos por dia. Precisa das permissões extras do helper (abaixo).
 - **Histórico e regras**: coleta de métricas, gráficos e regras por tomada, bateria ou Wi-Fi.
-- **Bandeja e CLI**: ícone na bandeja (StatusNotifierItem) e `rustvoltage-cli` para scripts.
+- **Bandeja e CLI**: ícone na bandeja (StatusNotifierItem) e `rustvoltage-cli` para scripts
+  (`fan`, `battery limit`, `device flip-to-boot`, `diag run|last`, `ssd`, `audio` e `status`).
 - Tema claro, escuro ou do sistema; interface em português (pt-BR) e inglês.
 
 Cada recurso só aparece se o `probe()` confirmar que o hardware o suporta, então o app é útil em
@@ -21,6 +30,13 @@ outros Lenovo (IdeaPad, Yoga, Legion) sem ramificações.
 ## Capturas de tela
 
 _Em breve. As imagens ficarão em `docs/screenshots/`, nas versões claro e escuro._
+
+### Permissões do helper para o SMART
+
+A leitura SMART (saúde do SSD e o teste de disco) usa comandos NVMe de administração e SG_IO.
+O módulo NixOS já dá ao serviço `rustvoltage-helper` as capacidades `CAP_SYS_ADMIN` e
+`CAP_SYS_RAWIO`, que são as mínimas para isso. Sem elas, as telas de SSD e o teste de disco
+mostram "ignorado" com o motivo, e o restante do app continua funcionando.
 
 ## Arquitetura em resumo
 
@@ -71,11 +87,11 @@ O módulo instala o app, o helper e a política D-Bus e polkit, além do serviç
 1. No `flake.nix` do seu sistema (`/etc/nixos`), adicione a entrada:
 
    ```nix
-   inputs.rustvoltage.url = "github:jardel20/RustVoltage/v0.0.1";
+   inputs.rustvoltage.url = "github:jardel20/RustVoltage/v0.0.2";
    inputs.rustvoltage.inputs.nixpkgs.follows = "nixpkgs";
    ```
 
-   Troque `v0.0.1` pela tag desejada (ou omita para seguir a branch `main`).
+   Troque `v0.0.2` pela tag desejada (ou omita para seguir a branch `main`).
    Para desenvolver com uma cópia local, use `git+file:///caminho/para/RustVoltage`
    (evite `path:`, que copia também `target/` para o store).
 

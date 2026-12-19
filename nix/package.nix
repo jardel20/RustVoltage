@@ -31,6 +31,7 @@
   libXcursor,
   libXi,
   libXrandr,
+  smartmontools,
   clippy,
   rustfmt,
 }:
@@ -89,6 +90,11 @@ rustPlatform.buildRustPackage (finalAttrs: {
   ];
 
   buildInputs = runtimeLibs;
+
+  # Caminho absoluto do smartctl, lido com `option_env!("RV_SMARTCTL")` em rv-helper. O
+  # helper (root) nunca procura programas no PATH quando o build o informa. smartmontools
+  # entra no closure do pacote. O autoteste e a leitura de SMART usam só este binário.
+  env.RV_SMARTCTL = "${smartmontools}/bin/smartctl";
 
   # Os testes de integração do helper (crates/rv-helper/tests/proxy_compat.rs) sobem um
   # dbus-daemon próprio em um socket temporário e procuram `dbus-daemon` no PATH. Não

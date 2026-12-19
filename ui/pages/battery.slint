@@ -7,6 +7,7 @@ import { ToggleRow } from "../components/toggle-row.slint";
 import { Button } from "../components/button.slint";
 import { StatTile } from "../components/stat-tile.slint";
 import { ProgressBar } from "../components/bar.slint";
+import { StyledSlider } from "../components/slider.slint";
 import { InfoRow } from "../components/info-row.slint";
 import { Banner } from "../components/banner.slint";
 import { PageHeader } from "../components/page-header.slint";
@@ -125,6 +126,53 @@ export component BatteryPage inherits Rectangle {
             }
 
             // Saúde e ciclos.
+            Card {
+                title: @tr("Charge limit");
+                subtitle: @tr("Stops charging at the chosen level. 100 means no limit.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/gauge.svg");
+                HorizontalLayout {
+                    Text {
+                        text: @tr("Stop charging at");
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: AppState.battery.charge-limit >= 100 ? @tr("No limit") : AppState.battery.charge-limit + " %";
+                        color: Theme.accent;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                StyledSlider {
+                    value: AppState.battery.charge-limit;
+                    minimum: 80;
+                    maximum: 100;
+                    suffix: "%";
+                    is-enabled: AppState.helper.state == HelperState.ok && AppState.caps.charge-type-selector && !AppState.actions.charge-limit.busy;
+                    committed(v) => { AppState.set-charge-limit(round(v)); }
+                }
+                Text {
+                    text: AppState.caps.charge-type-selector
+                        ? @tr("This model's firmware already stops charging at about 80%, so limits below 80% are not possible. Between 80% and 99%, RustVoltage switches the charge mode to hold the level.")
+                        : @tr("Charge limit needs the charge mode control, which this machine does not have.");
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                if AppState.actions.charge-limit.error != "" : Text {
+                    text: AppState.actions.charge-limit.error;
+                    color: Theme.danger;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+
+
             HorizontalLayout {
                 spacing: 20px;
                 Card {

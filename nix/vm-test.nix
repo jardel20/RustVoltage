@@ -18,6 +18,8 @@ pkgs.testers.runNixOSTest {
     };
 
   testScript = ''
+    import json
+
     machine.wait_for_unit("dbus.service")
     machine.wait_for_unit("rustvoltage-helper.service")
 
@@ -29,5 +31,23 @@ pkgs.testers.runNixOSTest {
 
     # A CLI instalada pelo módulo precisa rodar sem erro.
     machine.succeed("rustvoltage-cli --help")
+
+    # Hardware Scan: LastDiagnostics e SsdHealth respondem JSON. A VM tem disco virtio, e o
+    # smartctl pode não ler esse dispositivo; nesse caso o erro vem por disco, sem derrubar
+    # a chamada (e SsdHealth não pede polkit, então funciona sem sessão).
+    def chamada(metodo):
+        saida = machine.succeed(
+            "busctl --system --json=short call org.rustvoltage.Helper"
+            " /org/rustvoltage/Helper org.rustvoltage.Helper1 " + metodo
+        )
+        # `busctl --json=short` devolve {"type": ..., "data": [valor]}: o retorno é o primeiro.
+        return json.loads(json.loads(saida)["data"][0])
+
+    ultimos = chamada("LastDiagnostics")
+    assert isinstance(ultimos, dict), ultimos
+    saude = chamada("SsdHealth")
+    assert isinstance(saude["devices"], list), saude
+    for disco in saude["devices"]:
+        assert "device" in disco, disco
   '';
 }

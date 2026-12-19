@@ -1,13 +1,18 @@
 //! Tipos trocados entre o controlador (runtime tokio) e a UI (thread do Slint).
 //! Tudo aqui é `Send`: nada de `SharedString` nem `ModelRc`. A conversão para os
 //! structs da UI acontece na thread principal (ver `vm.rs`).
+use std::collections::BTreeMap;
+
+use rv_core::audio::{AudioConfig, AudioStatus};
 use rv_core::caps::Capabilities;
 use rv_core::config::Config;
+use rv_core::history::SsdPoint;
 use rv_core::power::PowerProfile;
 use rv_core::profiles::UserProfile;
 use rv_core::rules::Rule;
 use rv_core::snapshot::Snapshot;
 use rv_core::system_info::SystemInfo;
+use rv_dbus::{DiagnosticResult, SsdHealth};
 
 use crate::convert::{Idioma, SerieTexto};
 
@@ -29,9 +34,14 @@ pub enum Acao {
     RuleSave,
     ProfileSave,
     Settings,
+    FanMode,
+    FanClean,
+    ChargeLimit,
+    FlipToBoot,
+    Audio,
 }
 
-pub const ACOES: [Acao; 15] = [
+pub const ACOES: [Acao; 20] = [
     Acao::ChargeMode,
     Acao::Conservation,
     Acao::Travel,
@@ -47,6 +57,11 @@ pub const ACOES: [Acao; 15] = [
     Acao::RuleSave,
     Acao::ProfileSave,
     Acao::Settings,
+    Acao::FanMode,
+    Acao::FanClean,
+    Acao::ChargeLimit,
+    Acao::FlipToBoot,
+    Acao::Audio,
 ];
 
 impl Acao {
@@ -72,6 +87,11 @@ impl Acao {
             Acao::RuleSave => idioma.t("Regra", "Rule"),
             Acao::ProfileSave => idioma.t("Perfil", "Profile"),
             Acao::Settings => idioma.t("Configurações", "Settings"),
+            Acao::FanMode => idioma.t("Modo do ventilador", "Fan mode"),
+            Acao::FanClean => idioma.t("Limpeza de poeira", "Dust cleaning"),
+            Acao::ChargeLimit => idioma.t("Limite de carga", "Charge limit"),
+            Acao::FlipToBoot => idioma.t("Flip to Boot", "Flip to Boot"),
+            Acao::Audio => idioma.t("Áudio", "Audio"),
         }
     }
 }
@@ -128,6 +148,8 @@ pub struct Vivo {
     pub idioma: crate::convert::Idioma,
     /// NetworkManager respondeu (Wi-Fi disponível para regras).
     pub wifi: bool,
+    /// Limite de carga ativo (80..=99); `Some(0)` ou `None` = sem limite ou indisponível.
+    pub limite_carga: Option<u8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,6 +177,36 @@ pub enum Janela {
     Sair,
 }
 
+/// Estado do Hardware Scan: último resultado de cada tipo e o que está rodando.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DiagVivo {
+    /// Chave do tipo (`memory`, `battery`, ...) para o último resultado.
+    pub resultados: BTreeMap<String, DiagnosticResult>,
+    /// Tipos em execução: percentual e mensagem de progresso.
+    pub rodando: BTreeMap<String, (u8, String)>,
+}
+
+/// Saúde dos SSDs e a tendência gravada no histórico.
+#[derive(Debug, Clone, Default)]
+pub struct SsdVivo {
+    pub saude: Option<SsdHealth>,
+    /// Motivo quando não foi possível ler (helper ausente, erro do smartctl).
+    pub aviso: String,
+    /// Pontos do dispositivo principal, dos últimos 90 dias.
+    pub tendencia: Vec<SsdPoint>,
+    /// Idioma para formatar tamanhos (vírgula em pt-BR).
+    pub idioma: crate::convert::Idioma,
+}
+
+/// Equalizador e microfone, com o último estado do motor.
+#[derive(Debug, Clone, Default)]
+pub struct AudioVivo {
+    pub config: AudioConfig,
+    pub status: Option<AudioStatus>,
+    pub erro: String,
+    pub aplicando: bool,
+}
+
 /// Mensagem para a thread da UI.
 #[derive(Debug, Clone)]
 pub enum MsgUi {
@@ -168,6 +220,9 @@ pub enum MsgUi {
     Historico(Box<HistoricoVivo>),
     Toast(Tipo, String),
     Janela(Janela),
+    Diag(Box<DiagVivo>),
+    Ssd(Box<SsdVivo>),
+    Audio(Box<AudioVivo>),
 }
 
 /// Monta a mensagem de um texto que o usuário vê (pt-BR ou inglês).

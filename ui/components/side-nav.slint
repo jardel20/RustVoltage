@@ -132,6 +132,14 @@ export component SideNav inherits Rectangle {
             clicked => { root.page-selected(Page.devices); }
         }
         NavItem {
+            icon: @image-url("../icons/phosphor/speaker-high.svg");
+            icon-selected: @image-url("../icons/phosphor/speaker-high-fill.svg");
+            label: @tr("Audio");
+            expanded: root.expanded;
+            selected: root.current == Page.audio;
+            clicked => { root.page-selected(Page.audio); }
+        }
+        NavItem {
             icon: @image-url("../icons/phosphor/chart-line-up.svg");
             icon-selected: @image-url("../icons/phosphor/chart-line-up-fill.svg");
             label: @tr("History");
@@ -148,6 +156,22 @@ export component SideNav inherits Rectangle {
             clicked => { root.page-selected(Page.rules); }
         }
 
+        NavItem {
+            icon: @image-url("../icons/phosphor/stethoscope.svg");
+            icon-selected: @image-url("../icons/phosphor/stethoscope-fill.svg");
+            label: @tr("Diagnostics");
+            expanded: root.expanded;
+            selected: root.current == Page.diagnostics;
+            clicked => { root.page-selected(Page.diagnostics); }
+        }
+        NavItem {
+            icon: @image-url("../icons/phosphor/hard-drive.svg");
+            icon-selected: @image-url("../icons/phosphor/hard-drive-fill.svg");
+            label: @tr("SSD health");
+            expanded: root.expanded;
+            selected: root.current == Page.ssd;
+            clicked => { root.page-selected(Page.ssd); }
+        }
         Rectangle { vertical-stretch: 1; }
 
         NavItem {

@@ -1,0 +1,41 @@
+// Teste de pixels: cores sólidas em tela cheia. Clique ou tecla avança; Esc sai.
+import { Theme } from "../theme.slint";
+
+export component PixelTest inherits Rectangle {
+    callback closed();
+    property <int> passo: 0;
+    property <[color]> cores: [#000000, #ffffff, #ff0000, #00ff00, #0000ff, #808080];
+
+    background: root.cores[mod(root.passo, 6)];
+
+    fs := FocusScope {
+        key-pressed(evento) => {
+            if (evento.text == Key.Escape) {
+                root.closed();
+                return accept;
+            }
+            root.passo = root.passo + 1;
+            return accept;
+        }
+    }
+    TouchArea {
+        clicked => { root.passo = root.passo + 1; }
+    }
+    // Dica discreta no canto; some com o passo ao lado.
+    Rectangle {
+        x: 12px;
+        y: 12px;
+        width: dica.preferred-width + 24px;
+        height: 30px;
+        border-radius: Theme.radius-s;
+        background: #000000b3;
+        dica := Text {
+            x: 12px;
+            text: @tr("Click or press a key to change color · Esc leaves");
+            color: #ffffff;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+    init => { fs.focus(); }
+}

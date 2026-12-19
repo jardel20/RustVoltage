@@ -4,9 +4,10 @@
 <!--
   Ações do RustVoltage. O helper pede CheckAuthorization com a ação de cada chave.
 
-  allow_active=yes          sessão local ativa: sem senha (ações de bateria e dispositivos)
+  allow_active=yes          sessão local ativa: sem senha (bateria, dispositivos, diagnósticos)
   allow_active=auth_admin_keep  sessão local ativa: senha pedida e lembrada (CPU)
   allow_inactive / allow_any=auth_admin  sessão remota ou sem sessão: senha de administrador
+  (SsdHealth é só leitura e não pede autorização; ver rv-dbus::lib.rs)
 -->
 <policyconfig>
 
@@ -29,6 +30,18 @@
     <description xml:lang="pt_BR">Alterar dispositivos do notebook</description>
     <message>Authentication is required to change notebook device settings</message>
     <message xml:lang="pt_BR">É necessária autenticação para alterar os dispositivos do notebook</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+
+  <action id="org.rustvoltage.diagnostics">
+    <description>Executar testes de diagnóstico do hardware</description>
+    <description xml:lang="pt_BR">Executar testes de diagnóstico do hardware</description>
+    <message>Authentication is required to run hardware diagnostics</message>
+    <message xml:lang="pt_BR">É necessária autenticação para executar os testes de diagnóstico de hardware</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>

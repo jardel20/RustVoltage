@@ -18,6 +18,7 @@ serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 thiserror.workspace = true
+libc.workspace = true
 anyhow.workspace = true
 
 [dev-dependencies]

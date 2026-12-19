@@ -8,11 +8,14 @@
 //! Todo acesso a sysfs passa por [`sysfs::SysfsRoot`], cujo diretório raiz é
 //! parametrizável para testes com árvore falsa.
 
+pub mod audio;
 pub mod battery;
 pub mod caps;
 pub mod config;
+pub mod diagnostics;
 pub mod display;
 pub mod error;
+pub mod fan;
 pub mod helper;
 pub mod history;
 pub mod network;

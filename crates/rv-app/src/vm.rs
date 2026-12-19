@@ -3,21 +3,29 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use chrono::TimeZone;
+use rv_core::audio::{ConferenceMode, EqGraph, OutputPreset};
 use rv_core::caps::Capabilities as CapsCore;
 use rv_core::config::{Config, ThemeMode};
 use rv_core::power::PowerProfile as PerfilCore;
 use rv_core::thermal::CPU_PACKAGE_LABEL;
 use rv_core::usbc::{ChargerMode as ModoUsbc, ChargerVerdict};
+use rv_dbus::{DiagStatus, SsdDevice};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::controller::Visibilidade;
 use crate::convert::{self, Idioma, SerieTexto, minutos_viagem};
-use crate::model::{Acao, EstadoAcao, EstadoHelper, HistoricoVivo, Janela, MsgUi, Tipo, Vivo};
+use crate::convert::{Ponto, serie};
+use crate::model::{
+    Acao, AudioVivo, DiagVivo, EstadoAcao, EstadoHelper, HistoricoVivo, Janela, MsgUi, SsdVivo,
+    Tipo, Vivo,
+};
 use crate::{
-    ActionStates, ActionStatus, AppState, AppWindow, BatteryVm, Capabilities, ChargeState,
-    ChargerLevel, ChargerMode, ChargerVm, DevicesVm, HelperState, HelperVm, HistoryVm,
-    PowerProfile, PowerVm, RuleAction, RuleActionVm, RuleCondition, RuleConditionVm, RuleVm,
-    SensorVm, SeriesVm, SettingsVm, SystemVm, Theme, ThemeMode as UiTema, ToastKind, TravelVm,
+    ActionStates, ActionStatus, AppState, AppWindow, AudioPresetVm, AudioVm, BatteryVm,
+    Capabilities, ChargeState, ChargerLevel, ChargerMode, ChargerVm, ConferenceVm, DevicesVm,
+    DiagCardVm, DiagDetailVm, DiagStatusVm, HelperState, HelperVm, HistoryVm, PowerProfile,
+    PowerVm, RuleAction, RuleActionVm, RuleCondition, RuleConditionVm, RuleVm, SensorVm, SeriesVm,
+    SettingsVm, SsdDeviceVm, SsdSmartVm, SystemVm, Theme, ThemeMode as UiTema, ToastKind, TravelVm,
     UserProfileVm,
 };
 
@@ -67,7 +75,229 @@ pub fn aplicar(ui: &AppWindow, msg: MsgUi, ctx: &Contexto) {
         MsgUi::Historico(h) => ui.global::<AppState>().set_history(historico_vm(&h)),
         MsgUi::Toast(tipo, texto) => toast(ui, tipo, &texto),
         MsgUi::Janela(j) => aplicar_janela(ui, j, ctx),
+        MsgUi::Diag(d) => aplicar_diag(ui, &d),
+        MsgUi::Ssd(s) => aplicar_ssd(ui, &s),
+        MsgUi::Audio(a) => aplicar_audio(ui, &a),
     }
+}
+
+/// Ordem dos cartões do Hardware Scan (o "Completo" por último).
+const TESTES_DIAG: [&str; 8] = [
+    "memory", "disk", "battery", "cpu", "thermal", "wireless", "firmware", "full",
+];
+
+fn estado_diag(s: DiagStatus) -> DiagStatusVm {
+    match s {
+        DiagStatus::Pass => DiagStatusVm::Pass,
+        DiagStatus::Warning => DiagStatusVm::Warning,
+        DiagStatus::Fail => DiagStatusVm::Fail,
+        DiagStatus::Skipped => DiagStatusVm::Skipped,
+        DiagStatus::Cancelled => DiagStatusVm::Cancelled,
+    }
+}
+
+/// Data e hora locais de um instante UNIX ("dd/mm/aaaa HH:MM").
+fn data_local(ts: i64) -> String {
+    chrono::Local
+        .timestamp_opt(ts, 0)
+        .single()
+        .map(|d| d.format("%d/%m/%Y %H:%M").to_string())
+        .unwrap_or_default()
+}
+
+/// Dia e mês curtos para o eixo do gráfico ("dd/mm").
+fn dia_curto(ts: i64) -> String {
+    chrono::Local
+        .timestamp_opt(ts, 0)
+        .single()
+        .map(|d| d.format("%d/%m").to_string())
+        .unwrap_or_default()
+}
+
+fn aplicar_diag(ui: &AppWindow, d: &DiagVivo) {
+    let cartoes: Vec<DiagCardVm> = TESTES_DIAG
+        .iter()
+        .map(|chave| {
+            let r = d.resultados.get(*chave);
+            let rodando = d.rodando.get(*chave);
+            let detalhes: Vec<DiagDetailVm> = r
+                .map(|r| {
+                    r.details
+                        .iter()
+                        .map(|x| DiagDetailVm {
+                            label: SharedString::from(x.label.as_str()),
+                            value: SharedString::from(x.value.as_str()),
+                            status: estado_diag(x.status),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            DiagCardVm {
+                kind: SharedString::from(*chave),
+                status: r.map_or(DiagStatusVm::None, |r| estado_diag(r.status)),
+                summary: SharedString::from(r.map_or("", |r| r.summary.as_str())),
+                last_run: SharedString::from(
+                    r.map(|r| data_local(r.finished as i64)).unwrap_or_default(),
+                ),
+                details: ModelRc::new(VecModel::from(detalhes)),
+                running: rodando.is_some(),
+                percent: rodando.map_or(0, |(p, _)| i32::from(*p)),
+                progress: SharedString::from(rodando.map_or("", |(_, m)| m.as_str())),
+            }
+        })
+        .collect();
+    ui.global::<AppState>()
+        .set_diag(ModelRc::new(VecModel::from(cartoes)));
+}
+
+/// Tamanho em GB ou TB (decimal), com vírgula em pt-BR.
+fn tamanho_texto(bytes: u64, idioma: Idioma) -> String {
+    let (valor, unidade) = if bytes >= 1_000_000_000_000 {
+        (bytes as f64 / 1e12, "TB")
+    } else {
+        (bytes as f64 / 1e9, "GB")
+    };
+    let texto = if unidade == "GB" && valor < 100.0 {
+        format!("{valor:.1} {unidade}")
+    } else {
+        format!("{valor:.0} {unidade}")
+    };
+    match idioma {
+        Idioma::PtBr => texto.replace('.', ","),
+        Idioma::En => texto,
+    }
+}
+
+fn ssd_dispositivo_vm(d: &SsdDevice, idioma: Idioma) -> SsdDeviceVm {
+    let inteiro = |v: Option<u64>| v.map_or(-1, |x| x.min(i32::MAX as u64) as i32);
+    SsdDeviceVm {
+        device: SharedString::from(d.device.as_str()),
+        model: SharedString::from(d.model.as_str()),
+        protocol: SharedString::from(d.protocol.as_str()),
+        capacity: SharedString::from(
+            d.capacity_bytes
+                .map(|b| tamanho_texto(b, idioma))
+                .unwrap_or_default(),
+        ),
+        wear_percent: d.percentage_used.map_or(-1, |v| v.min(255) as i32),
+        spare_percent: d.available_spare.map_or(-1, |v| v.min(255) as i32),
+        spare_threshold: d
+            .available_spare_threshold
+            .map_or(-1, |v| v.min(255) as i32),
+        written: SharedString::from(
+            d.data_written_bytes
+                .map(|b| tamanho_texto(b, idioma))
+                .unwrap_or_default(),
+        ),
+        read: SharedString::from(
+            d.data_read_bytes
+                .map(|b| tamanho_texto(b, idioma))
+                .unwrap_or_default(),
+        ),
+        power_on_hours: inteiro(d.power_on_hours),
+        power_cycles: inteiro(d.power_cycles),
+        unsafe_shutdowns: inteiro(d.unsafe_shutdowns),
+        media_errors: inteiro(d.media_errors),
+        temperature: d.temperature_c.unwrap_or(-1.0),
+        smart: match d.smart_passed {
+            Some(true) => SsdSmartVm::Ok,
+            Some(false) => SsdSmartVm::Fail,
+            None => SsdSmartVm::Unknown,
+        },
+        error: SharedString::from(d.error.clone().unwrap_or_default()),
+    }
+}
+
+fn aplicar_ssd(ui: &AppWindow, s: &SsdVivo) {
+    let app = ui.global::<AppState>();
+    let idioma = s.idioma;
+    let dispositivos: Vec<SsdDeviceVm> = s
+        .saude
+        .as_ref()
+        .map(|h| {
+            h.devices
+                .iter()
+                .map(|d| ssd_dispositivo_vm(d, idioma))
+                .collect()
+        })
+        .unwrap_or_default();
+    app.set_ssd_devices(ModelRc::new(VecModel::from(dispositivos)));
+    app.set_ssd_notice(SharedString::from(s.aviso.as_str()));
+
+    // Desgaste ao longo dos dias e GB gravados por dia (diferença entre dias consecutivos).
+    let desgaste: Vec<Ponto> = s
+        .tendencia
+        .iter()
+        .filter_map(|p| p.percentage_used.map(|v| (p.day * 86_400, f64::from(v))))
+        .collect();
+    let mut gravado: Vec<Ponto> = Vec::new();
+    let mut anterior: Option<(i64, u64)> = None;
+    for p in &s.tendencia {
+        let Some(atual) = p.data_written_bytes else {
+            continue;
+        };
+        if let Some((_, antes)) = anterior {
+            let delta = atual.saturating_sub(antes) as f64 / 1e9;
+            gravado.push((p.day * 86_400, delta));
+        }
+        anterior = Some((p.day, atual));
+    }
+    let max_desgaste = desgaste.iter().map(|p| p.1).fold(100.0_f64, f64::max);
+    let max_gravado = gravado.iter().map(|p| p.1).fold(1.0_f64, f64::max);
+    app.set_ssd_wear_series(serie_vm(&serie(
+        &desgaste,
+        0.0,
+        max_desgaste,
+        " %",
+        dia_curto,
+    )));
+    app.set_ssd_written_series(serie_vm(&serie(
+        &gravado,
+        0.0,
+        max_gravado,
+        " GB",
+        dia_curto,
+    )));
+}
+
+/// Estado do áudio: predefinição, EQ (curva efetiva) e microfone.
+fn aplicar_audio(ui: &AppWindow, a: &AudioVivo) {
+    let cfg = &a.config;
+    let st = a.status.clone().unwrap_or_default();
+    let preset = match cfg.output.preset {
+        OutputPreset::Off => AudioPresetVm::Off,
+        OutputPreset::Dynamic => AudioPresetVm::Dynamic,
+        OutputPreset::Movie => AudioPresetVm::Movie,
+        OutputPreset::Music => AudioPresetVm::Music,
+        OutputPreset::Voice => AudioPresetVm::Voice,
+        OutputPreset::LaptopSpeakers => AudioPresetVm::LaptopSpeakers,
+        OutputPreset::Custom => AudioPresetVm::Custom,
+    };
+    let conferencia = match cfg.input.mode {
+        ConferenceMode::Normal => ConferenceVm::Normal,
+        ConferenceMode::OnlyMyVoice => ConferenceVm::OnlyMyVoice,
+        ConferenceMode::RoomManyVoices => ConferenceVm::RoomManyVoices,
+        ConferenceMode::Custom => ConferenceVm::Custom,
+    };
+    // A curva mostrada é a da predefinição; no personalizado, a própria.
+    let ganhos: Vec<f32> = EqGraph::for_preset(cfg.output.preset, &cfg.output.custom_gains_db)
+        .map(|g| g.gains_db.to_vec())
+        .unwrap_or_else(|| cfg.output.custom_gains_db.to_vec());
+    ui.global::<AppState>().set_audio(AudioVm {
+        output_enabled: cfg.output.preset != OutputPreset::Off,
+        preset,
+        eq_gains: ModelRc::new(VecModel::from(ganhos)),
+        noise_suppression: cfg.input.noise_suppression,
+        conference: conferencia,
+        pipewire_running: st.pipewire_running,
+        engine_running: st.engine_running,
+        output_running: st.output_running,
+        input_running: st.input_running,
+        output_target: SharedString::from(st.output_target.clone().unwrap_or_default()),
+        input_target: SharedString::from(st.input_target.clone().unwrap_or_default()),
+        error: SharedString::from(a.erro.as_str()),
+        applying: a.aplicando,
+    });
 }
 
 fn tipo_toast(t: Tipo) -> ToastKind {
@@ -176,8 +406,10 @@ fn aplicar_vivo(ui: &AppWindow, v: &Vivo) {
         Some(modo) => modo == "Long_Life",
         None => bateria.and_then(|b| b.conservation_mode).unwrap_or(false),
     };
+    let limite = v.limite_carga.map_or(100, i32::from);
     app.set_battery(match bateria {
         Some(b) => BatteryVm {
+            charge_limit: limite,
             percent: b.percent.round() as i32,
             state: estado_bateria(b.status),
             minutes_remaining: b.time_remaining_min.map_or(-1, |m| m as i32),
@@ -197,6 +429,7 @@ fn aplicar_vivo(ui: &AppWindow, v: &Vivo) {
             travel,
         },
         None => BatteryVm {
+            charge_limit: limite,
             state: ChargeState::Unknown,
             minutes_remaining: -1,
             cycles: -1,
@@ -263,10 +496,11 @@ fn aplicar_vivo(ui: &AppWindow, v: &Vivo) {
         fn_lock: d.fn_lock.unwrap_or(false),
         camera_on: d.camera.unwrap_or(false),
         usb_charging_on: d.usb_charging.unwrap_or(false),
-        fan_mode: SharedString::from(match d.fan_mode {
-            Some(n) => format!("Modo {n} (somente leitura)"),
-            None => "Indisponível".into(),
-        }),
+        fan_mode_value: d.fan_mode.map_or(-1, i32::from),
+        flip_to_boot_on: caps
+            .flip_to_boot
+            .as_ref()
+            .is_some_and(|f| f.enabled == Some(true)),
         kbd_backlight: snap.kbd.as_ref().map_or(0, |k| k.current as i32),
         kbd_backlight_max: snap.kbd.as_ref().map_or(0, |k| k.max as i32),
         brightness_percent: brilho,
@@ -359,6 +593,7 @@ fn caps_vm(c: &CapsCore, wifi: bool) -> Capabilities {
         camera: c.camera_power,
         usb_charging: c.usb_charging,
         fan_mode: c.fan_mode,
+        flip_to_boot: c.flip_to_boot.is_some(),
         kbd_backlight: c.kbd_backlight,
         brightness: c.display_backlight.is_some(),
         mic_mute_led: c.micmute_led,
@@ -403,6 +638,10 @@ fn acoes_vm(v: &[EstadoAcao]) -> ActionStates {
         rule_save: por(Acao::RuleSave),
         profile_save: por(Acao::ProfileSave),
         settings: por(Acao::Settings),
+        fan_mode: por(Acao::FanMode),
+        fan_clean: por(Acao::FanClean),
+        charge_limit: por(Acao::ChargeLimit),
+        flip_to_boot: por(Acao::FlipToBoot),
     }
 }
 

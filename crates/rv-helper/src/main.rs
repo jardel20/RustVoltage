@@ -122,10 +122,10 @@ async fn serve_until_signal(opts: Opts) -> anyhow::Result<()> {
             .context("não consegui falar com o polkit")?,
     );
     let engine = Engine::new(
-        &Config {
-            sysfs_root: opts.sysfs_root,
-            state_dir: opts.state_dir.unwrap_or_else(default_state_dir),
-        },
+        &Config::new(
+            opts.sysfs_root,
+            opts.state_dir.unwrap_or_else(default_state_dir),
+        ),
         authz,
     )
     .context("não consegui carregar o estado")?;

@@ -1,0 +1,157 @@
+// Tela Saúde do SSD: SMART de cada disco (lido pelo helper) e gráficos da tendência diária.
+import { Theme } from "../theme.slint";
+import { AppState, SsdDeviceVm, SsdSmartVm } from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { ArcGauge } from "../components/arc-gauge.slint";
+import { InfoRow } from "../components/info-row.slint";
+import { LineChart } from "../components/line-chart.slint";
+import { PageHeader } from "../components/page-header.slint";
+import { EmptyState } from "../components/empty-state.slint";
+import { Button } from "../components/button.slint";
+
+// Cartão de um dispositivo: desgaste em arco, reserva, uso e SMART.
+component SsdCartao inherits Card {
+    in property <SsdDeviceVm> dados;
+
+    title: dados.model != "" ? dados.model : dados.device;
+    subtitle: dados.device + (dados.protocol != "" ? " · " + dados.protocol : "") + (dados.capacity != "" ? " · " + dados.capacity : "");
+    has-icon: true;
+    icon: @image-url("../icons/phosphor/hard-drive.svg");
+
+    if dados.error != "" : Text {
+        text: dados.error;
+        color: Theme.warning;
+        font-size: Theme.font-small;
+        wrap: word-wrap;
+    }
+    if dados.error == "" : HorizontalLayout {
+        spacing: 28px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            ArcGauge {
+                value: dados.wear-percent >= 0 ? dados.wear-percent / 100.0 : 0;
+                tint: dados.wear-percent >= 80 ? Theme.danger : (dados.wear-percent >= 60 ? Theme.warning : Theme.success);
+                center-text: dados.wear-percent >= 0 ? dados.wear-percent + " %" : "—";
+                sub-text: @tr("wear");
+            }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            horizontal-stretch: 1;
+            alignment: center;
+            InfoRow {
+                label: @tr("Spare available");
+                value: dados.spare-percent >= 0 ? (dados.spare-percent + " %" + (dados.spare-threshold >= 0 ? " (" + @tr("limit") + " " + dados.spare-threshold + " %)" : "")) : "—";
+            }
+            InfoRow {
+                label: @tr("Written");
+                value: dados.written != "" ? dados.written : "—";
+            }
+            InfoRow {
+                label: @tr("Read");
+                value: dados.read != "" ? dados.read : "—";
+            }
+            InfoRow {
+                label: @tr("Powered on");
+                value: dados.power-on-hours >= 0 ? (dados.power-on-hours + " h") : "—";
+            }
+            InfoRow {
+                label: @tr("Power cycles");
+                value: dados.power-cycles >= 0 ? dados.power-cycles : "—";
+            }
+            InfoRow {
+                label: @tr("Unsafe shutdowns");
+                value: dados.unsafe-shutdowns >= 0 ? dados.unsafe-shutdowns : "—";
+            }
+            InfoRow {
+                label: @tr("Media errors");
+                value: dados.media-errors >= 0 ? dados.media-errors : "—";
+            }
+            InfoRow {
+                label: @tr("Temperature");
+                value: dados.temperature >= 0 ? (round(dados.temperature) + " °C") : "—";
+            }
+            InfoRow {
+                label: @tr("SMART");
+                value: dados.smart == SsdSmartVm.ok ? @tr("OK") : (dados.smart == SsdSmartVm.fail ? @tr("Failing") : "—");
+            }
+        }
+    }
+}
+
+export component SsdPage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("SSD health");
+                subtitle: @tr("SMART data read by the helper. One record per day feeds the charts below.");
+            }
+
+            if AppState.ssd-notice != "" : Card {
+                title: @tr("SMART data unavailable");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/warning.svg");
+                Text {
+                    text: AppState.ssd-notice;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                Button {
+                    text: @tr("Read again");
+                    icon: @image-url("../icons/phosphor/arrows-clockwise.svg");
+                    clicked => { AppState.ssd-refresh(); }
+                }
+            }
+
+            if AppState.ssd-notice == "" && AppState.ssd-devices.length == 0 : EmptyState {
+                icon: @image-url("../icons/phosphor/hard-drive.svg");
+                title: @tr("No disk data yet");
+                description: @tr("The helper has not returned any SSD yet.");
+            }
+
+            for dispositivo in AppState.ssd-devices : SsdCartao { dados: dispositivo; }
+
+            Card {
+                title: @tr("Wear over time");
+                subtitle: @tr("Percentage used, one point per day.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/chart-line-up.svg");
+                LineChart {
+                    series: AppState.ssd-wear-series;
+                    tint: Theme.accent;
+                    empty-text: @tr("No history yet. Points appear after the first daily read.");
+                }
+            }
+
+            Card {
+                title: @tr("Data written per day");
+                subtitle: @tr("Difference between consecutive days, in GB.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/chart-line-up.svg");
+                LineChart {
+                    series: AppState.ssd-written-series;
+                    tint: Theme.info;
+                    empty-text: @tr("No history yet. Points appear after the first daily read.");
+                }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}

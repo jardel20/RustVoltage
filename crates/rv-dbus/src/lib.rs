@@ -10,6 +10,15 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+pub mod diag;
+pub mod fan;
+pub mod firmware;
+pub mod limit;
+pub mod ssd;
+
+pub use diag::{DiagStatus, DiagnosticDetail, DiagnosticKind, DiagnosticResult};
+pub use ssd::{SsdDevice, SsdHealth};
+
 /// Nome do serviço no barramento do sistema.
 pub const BUS_NAME: &str = "org.rustvoltage.Helper";
 /// Caminho do objeto exportado pelo helper.
@@ -25,6 +34,8 @@ pub mod polkit {
     pub const DEVICES: &str = "org.rustvoltage.devices";
     /// Ajustes avançados de CPU (EPP, turbo, teto de desempenho).
     pub const CPU: &str = "org.rustvoltage.cpu";
+    /// Início de testes do Hardware Scan que rodam no helper (memória, disco).
+    pub const DIAGNOSTICS: &str = "org.rustvoltage.diagnostics";
 }
 
 /// Valores válidos para [`SettingKey::ChargeType`] (espelham `charge_types` do kernel).
@@ -53,7 +64,8 @@ pub enum SettingKey {
     CameraPower,
     /// `ideapad_acpi/*/usb_charging` — "0" | "1".
     UsbCharging,
-    /// `ideapad_acpi/*/fan_mode` — inteiro "0".."4" (semântica depende do firmware).
+    /// `ideapad_acpi/*/fan_mode` — "0" | "1" | "4" (preferências). O "2" (limpeza de
+    /// poeira) é temporário: use `StartFanDustCleaning`. Ver [`fan`].
     FanMode,
     /// `cpufreq/policy*/energy_performance_preference` — ver [`CPU_EPP_VALUES`].
     CpuEpp,
@@ -61,6 +73,9 @@ pub enum SettingKey {
     CpuNoTurbo,
     /// `intel_pstate/max_perf_pct` — inteiro "10".."100".
     CpuMaxPerfPct,
+    /// Atributo de firmware "Flip to Boot" (`firmware-attributes`) — "0" | "1".
+    /// Só existe em máquinas que expõem o atributo (ver [`firmware`]).
+    FlipToBoot,
 }
 
 impl SettingKey {
@@ -74,6 +89,7 @@ impl SettingKey {
         SettingKey::CpuEpp,
         SettingKey::CpuNoTurbo,
         SettingKey::CpuMaxPerfPct,
+        SettingKey::FlipToBoot,
     ];
 
     /// Identificador estável usado no barramento e nos arquivos de estado.
@@ -88,6 +104,7 @@ impl SettingKey {
             SettingKey::CpuEpp => "cpu_epp",
             SettingKey::CpuNoTurbo => "cpu_no_turbo",
             SettingKey::CpuMaxPerfPct => "cpu_max_perf_pct",
+            SettingKey::FlipToBoot => "flip_to_boot",
         }
     }
 
@@ -98,7 +115,8 @@ impl SettingKey {
             SettingKey::FnLock
             | SettingKey::CameraPower
             | SettingKey::UsbCharging
-            | SettingKey::FanMode => polkit::DEVICES,
+            | SettingKey::FanMode
+            | SettingKey::FlipToBoot => polkit::DEVICES,
             SettingKey::CpuEpp | SettingKey::CpuNoTurbo | SettingKey::CpuMaxPerfPct => polkit::CPU,
         }
     }
@@ -120,13 +138,14 @@ impl SettingKey {
             | SettingKey::FnLock
             | SettingKey::CameraPower
             | SettingKey::UsbCharging
+            | SettingKey::FlipToBoot
             | SettingKey::CpuNoTurbo => match v {
                 "0" | "false" | "off" => Ok("0".into()),
                 "1" | "true" | "on" => Ok("1".into()),
                 _ => Err(err()),
             },
             SettingKey::FanMode => match v.parse::<u8>() {
-                Ok(n) if n <= 4 => Ok(n.to_string()),
+                Ok(n) if fan::FAN_PERSISTENT_MODES.contains(&n) => Ok(n.to_string()),
                 _ => Err(err()),
             },
             SettingKey::CpuEpp => CPU_EPP_VALUES
@@ -212,13 +231,50 @@ pub trait Helper {
     fn start_travel_mode(&self, hours: u32) -> zbus::Result<()>;
     fn stop_travel_mode(&self) -> zbus::Result<()>;
 
+    /// Limite de carga entre 80 e 100 (100 desliga). Ver [`limit`]. Polkit `battery`.
+    fn set_charge_limit(&self, percent: u8) -> zbus::Result<()>;
+
+    /// Limpeza de poeira do ventilador por `seconds` (1..=600), depois volta ao modo
+    /// anterior. Polkit `devices`. Ver [`fan`].
+    fn start_fan_dust_cleaning(&self, seconds: u32) -> zbus::Result<()>;
+
+    /// Inicia um teste do Hardware Scan no helper (`memory` ou `disk`). Devolve o id.
+    /// Polkit `diagnostics`.
+    fn start_diagnostic(&self, kind: &str) -> zbus::Result<String>;
+
+    /// Cancela a execução `id`. Sem polkit: só interrompe um teste que já está rodando.
+    fn cancel_diagnostic(&self, id: &str) -> zbus::Result<()>;
+
+    /// JSON: mapa `{ kind: DiagnosticResult }` com os últimos resultados do helper.
+    fn last_diagnostics(&self) -> zbus::Result<String>;
+
+    /// JSON: `SsdHealth` (leitura, sem polkit). Ver `dist/polkit` e `nix/module.nix`.
+    fn ssd_health(&self) -> zbus::Result<String>;
+
     #[zbus(signal)]
     fn setting_changed(&self, key: &str, value: &str) -> zbus::Result<()>;
+
+    /// Progresso de uma execução (`percent` 0..=100).
+    #[zbus(signal)]
+    fn diagnostic_progress(
+        &self,
+        id: &str,
+        kind: &str,
+        percent: u8,
+        message: &str,
+    ) -> zbus::Result<()>;
+
+    /// Fim de uma execução; `result_json` é um `DiagnosticResult`.
+    #[zbus(signal)]
+    fn diagnostic_finished(&self, id: &str, kind: &str, result_json: &str) -> zbus::Result<()>;
 
     #[zbus(property)]
     fn version(&self) -> zbus::Result<String>;
     #[zbus(property)]
     fn travel_mode_until(&self) -> zbus::Result<u64>;
+    /// Limite ativo (80..=99); 0 = desativado.
+    #[zbus(property)]
+    fn charge_limit(&self) -> zbus::Result<u8>;
 }
 
 #[cfg(test)]
@@ -242,5 +298,9 @@ mod tests {
         assert_eq!(SettingKey::FnLock.validate("on").unwrap(), "1");
         assert!(SettingKey::CpuMaxPerfPct.validate("5").is_err());
         assert!(SettingKey::CpuEpp.validate("power\n").is_ok());
+        assert!(SettingKey::FanMode.validate("3").is_err());
+        assert!(SettingKey::FanMode.validate("2").is_err());
+        assert_eq!(SettingKey::FanMode.validate("4").unwrap(), "4");
+        assert_eq!(SettingKey::FlipToBoot.validate("on").unwrap(), "1");
     }
 }

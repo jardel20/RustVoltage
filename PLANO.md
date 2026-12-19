@@ -108,7 +108,7 @@ O app é pensado para o NixOS primeiro. Ambiente de referência: flake com `nixp
 - Quando o módulo está ativo, o helper detecta e **não briga** com `power-profiles-daemon` (usa a API dele) e avisa se `tlp` estiver ligado.
 
 **Como entra no sistema**
-1. Em `flake.nix`: `rustvoltage.url = "github:jardel20/RustVoltage/v0.0.1";` (ou `git+file:///caminho/local` durante o desenvolvimento), com `inputs.nixpkgs.follows = "nixpkgs"`.
+1. Em `flake.nix`: `rustvoltage.url = "github:jardel20/RustVoltage/v0.0.2";` (ou `git+file:///caminho/local` durante o desenvolvimento), com `inputs.nixpkgs.follows = "nixpkgs"`.
 2. Adicionar `rustvoltage.nixosModules.default` à lista `modules` e `services.rustvoltage.enable = true;` em um módulo seu.
 3. Testar com `nixos-rebuild test` (não vira geração de boot) e só depois `switch`; reversível com rollback.
 

@@ -3975,7 +3975,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rv-app"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3985,6 +3985,7 @@ dependencies = [
  "rv-core",
  "rv-dbus",
  "serde",
+ "serde_json",
  "slint",
  "slint-build",
  "tokio",
@@ -3995,7 +3996,7 @@ dependencies = [
 
 [[package]]
 name = "rv-cli"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4009,10 +4010,11 @@ dependencies = [
 
 [[package]]
 name = "rv-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "directories",
  "futures-util",
+ "libc",
  "rusqlite",
  "rv-dbus",
  "serde",
@@ -4027,19 +4029,21 @@ dependencies = [
 
 [[package]]
 name = "rv-dbus"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "zbus 6.7.0",
 ]
 
 [[package]]
 name = "rv-helper"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "anyhow",
  "futures-util",
+ "libc",
  "rv-dbus",
  "serde",
  "serde_json",

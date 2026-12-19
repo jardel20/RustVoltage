@@ -6,6 +6,15 @@ use serde::{Deserialize, Serialize};
 use crate::battery;
 use crate::sysfs::{SysfsRoot, parse_bracketed};
 
+/// Atributo "Flip to Boot" do firmware (`firmware-attributes`), se a máquina expõe um.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlipToBootInfo {
+    /// Nome do atributo no kernel (ex.: `FlipToBoot`).
+    pub attribute: String,
+    /// Estado atual; `None` se o valor não for reconhecido.
+    pub enabled: Option<bool>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capabilities {
     pub battery: bool,
@@ -32,6 +41,8 @@ pub struct Capabilities {
     /// Portas Type-C (`/sys/class/typec/portN`), com ou sem UCSI.
     pub typec_ports: usize,
     pub tlp_active: bool,
+    /// "Flip to Boot", se o firmware expuser o atributo (ver `rv_dbus::firmware`).
+    pub flip_to_boot: Option<FlipToBootInfo>,
 }
 
 const POWER_SUPPLY: &str = "/sys/class/power_supply";
@@ -112,10 +123,49 @@ pub fn probe(root: &SysfsRoot) -> Capabilities {
         })
         .count();
 
+    caps.flip_to_boot = probe_flip_to_boot(root);
+
     // TLP: heurística barata — o TLP mantém seu estado em /run/tlp enquanto ativo.
     caps.tlp_active = root.exists("/run/tlp");
 
     caps
+}
+
+const FIRMWARE_ATTRIBUTES: &str = "/sys/class/firmware-attributes";
+
+/// Procura "Flip to Boot" em `firmware-attributes/*/attributes/*`. Só conta atributos do
+/// tipo `enumeration` com um par ligado/desligado reconhecível.
+pub fn probe_flip_to_boot(root: &SysfsRoot) -> Option<FlipToBootInfo> {
+    for dev in root.list_dir(FIRMWARE_ATTRIBUTES) {
+        let attrs = Path::new(FIRMWARE_ATTRIBUTES).join(&dev).join("attributes");
+        for nome in root.list_dir(&attrs) {
+            if !rv_dbus::firmware::is_flip_to_boot(&nome) {
+                continue;
+            }
+            let dir = attrs.join(&nome);
+            if root.read_string(dir.join("type")).as_deref() != Some("enumeration") {
+                continue;
+            }
+            let possiveis = rv_dbus::firmware::parse_possible(
+                &root
+                    .read_string(dir.join("possible_values"))
+                    .unwrap_or_default(),
+            );
+            if rv_dbus::firmware::flip_value(&possiveis, true).is_none()
+                || rv_dbus::firmware::flip_value(&possiveis, false).is_none()
+            {
+                continue;
+            }
+            let enabled = root
+                .read_string(dir.join("current_value"))
+                .and_then(|atual| rv_dbus::firmware::flip_state(&atual, &possiveis));
+            return Some(FlipToBootInfo {
+                attribute: nome,
+                enabled,
+            });
+        }
+    }
+    None
 }
 
 /// Completa `power_profiles_daemon` consultando o barramento de sistema: verdadeiro se
@@ -211,5 +261,32 @@ mod tests {
         assert!(c.intel_pstate);
         assert_eq!(c.usbc_ports, 1);
         assert!(!c.power_profiles_daemon);
+        assert!(c.flip_to_boot.is_none(), "83GM não expõe Flip to Boot");
+    }
+
+    #[test]
+    fn flip_to_boot_quando_o_firmware_expoe() {
+        let f = Fake::new();
+        let base = "/sys/class/firmware-attributes/thinklmi/attributes/FlipToBoot";
+        f.file(&format!("{base}/type"), "enumeration\n")
+            .file(&format!("{base}/possible_values"), "Enable;Disable\n")
+            .file(&format!("{base}/current_value"), "Enable\n");
+        let c = probe(&f.root);
+        assert_eq!(
+            c.flip_to_boot,
+            Some(FlipToBootInfo {
+                attribute: "FlipToBoot".into(),
+                enabled: Some(true),
+            })
+        );
+    }
+
+    #[test]
+    fn flip_ignorado_sem_valores_reconheciveis() {
+        let f = Fake::new();
+        let base = "/sys/class/firmware-attributes/x/attributes/FlipToBoot";
+        f.file(&format!("{base}/type"), "integer\n")
+            .file(&format!("{base}/possible_values"), "Enable;Disable\n");
+        assert!(probe(&f.root).flip_to_boot.is_none());
     }
 }

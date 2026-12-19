@@ -27,7 +27,7 @@ mod vm;
 
 slint::include_modules!();
 
-use controller::{Cmd, Controlador, Saida, Visibilidade};
+use controller::{Cmd, Controlador, MotorAudio, Saida, Visibilidade};
 use model::{Janela, MsgUi};
 use vm::Contexto;
 
@@ -112,6 +112,16 @@ fn main() -> anyhow::Result<()> {
         None
     };
 
+    // Motor de áudio: criado fora da thread do Slint (o PipeWire é consultado na criação).
+    let dir_audio = rv_core::audio::default_dir()
+        .unwrap_or_else(|| std::env::temp_dir().join("rustvoltage-audio"));
+    let motor = rt
+        .block_on(tokio::task::spawn_blocking(move || {
+            rv_core::audio::AudioEngine::new(dir_audio)
+        }))
+        .map(MotorAudio::novo)
+        .context("não consegui preparar o áudio")?;
+
     let ui = AppWindow::new().context("não consegui criar a janela")?;
 
     let visibilidade = Arc::new(Visibilidade {
@@ -156,6 +166,7 @@ fn main() -> anyhow::Result<()> {
         cmd_rx,
         visibilidade.clone(),
         sobre,
+        motor.clone(),
     ));
 
     // Bandeja (opcional). Sem host SNI, o app segue sem ela e fechar = sair.
@@ -201,7 +212,7 @@ fn main() -> anyhow::Result<()> {
     rt.spawn(controlador.executar());
 
     if let Some(caminho) = captura {
-        return executar_captura(&ui, caminho, &visibilidade, rt);
+        return executar_captura(&ui, caminho, &visibilidade, rt, &motor);
     }
 
     if !iniciar_oculto {
@@ -210,6 +221,8 @@ fn main() -> anyhow::Result<()> {
     }
 
     slint::run_event_loop_until_quit().context("laço de eventos falhou")?;
+    // Sair pela janela ou pela bandeja cai aqui: os pipelines de áudio são desligados.
+    motor.encerrar();
     drop(rt);
     Ok(())
 }
@@ -220,6 +233,7 @@ fn executar_captura(
     caminho: std::path::PathBuf,
     visibilidade: &Arc<Visibilidade>,
     rt: tokio::runtime::Runtime,
+    motor: &Arc<MotorAudio>,
 ) -> anyhow::Result<()> {
     let inicio = Instant::now();
     let fraca = ui.as_weak();
@@ -242,6 +256,7 @@ fn executar_captura(
     visibilidade.visivel.store(true, Ordering::Relaxed);
     slint::run_event_loop_until_quit().context("laço de eventos falhou")?;
     drop(timer);
+    motor.encerrar();
     drop(rt);
     Ok(())
 }
@@ -251,8 +266,76 @@ fn ligar_callbacks(ui: &AppWindow, tx: &tokio::sync::mpsc::UnboundedSender<Cmd>)
     let app = ui.global::<AppState>();
 
     let t = tx.clone();
-    app.on_page_selected(move |_| {
+    app.on_page_selected(move |pagina: Page| {
         let _ = t.send(Cmd::PaginaSelecionada);
+        match pagina {
+            Page::Ssd => {
+                let _ = t.send(Cmd::SsdAtualizar);
+            }
+            Page::Audio => {
+                let _ = t.send(Cmd::AudioAtualizar);
+            }
+            _ => {}
+        }
+    });
+    let t = tx.clone();
+    app.on_set_charge_limit(move |v: i32| {
+        let _ = t.send(Cmd::LimiteCarga(v));
+    });
+    let t = tx.clone();
+    app.on_set_fan_mode(move |v: i32| {
+        let _ = t.send(Cmd::Ventilador(v.clamp(0, 255) as u8));
+    });
+    let t = tx.clone();
+    app.on_fan_dust_cleaning(move |segundos: i32| {
+        let _ = t.send(Cmd::LimpezaPoeira(segundos.max(0) as u32));
+    });
+    let t = tx.clone();
+    app.on_set_flip_to_boot(move |ligado| {
+        let _ = t.send(Cmd::FlipToBoot(ligado));
+    });
+    let t = tx.clone();
+    app.on_audio_set_output(move |ligado| {
+        let _ = t.send(Cmd::AudioSaida(ligado));
+    });
+    let t = tx.clone();
+    app.on_audio_set_preset(move |nome: SharedString| {
+        let _ = t.send(Cmd::AudioPredefinido(nome.to_string()));
+    });
+    let t = tx.clone();
+    app.on_audio_set_band(move |indice: i32, ganho: f32| {
+        let _ = t.send(Cmd::AudioBanda(indice, ganho));
+    });
+    let t = tx.clone();
+    app.on_audio_set_noise(move |ligado| {
+        let _ = t.send(Cmd::AudioRuido(ligado));
+    });
+    let t = tx.clone();
+    app.on_audio_set_conference(move |modo: SharedString| {
+        let _ = t.send(Cmd::AudioModo(modo.to_string()));
+    });
+    let t = tx.clone();
+    app.on_audio_refresh(move || {
+        let _ = t.send(Cmd::AudioAtualizar);
+    });
+    let t = tx.clone();
+    app.on_diag_run(move |tipo: SharedString| {
+        let _ = t.send(Cmd::Diagnostico(tipo.to_string()));
+    });
+    let t = tx.clone();
+    app.on_diag_cancel(move |tipo: SharedString| {
+        let _ = t.send(Cmd::CancelarDiagnostico(tipo.to_string()));
+    });
+    let t = tx.clone();
+    app.on_ssd_refresh(move || {
+        let _ = t.send(Cmd::SsdAtualizar);
+    });
+    // Teste de pixels: tela cheia enquanto o overlay está aberto.
+    let janela = ui.as_weak();
+    app.on_pixel_test_changed(move |tela_cheia| {
+        if let Some(ui) = janela.upgrade() {
+            ui.window().set_fullscreen(tela_cheia);
+        }
     });
     let t = tx.clone();
     app.on_refresh_now(move || {

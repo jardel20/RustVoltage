@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use futures_util::StreamExt;
 use rv_dbus::{HelperProxy, SettingKey};
 use rv_helper::authz::Fixed;
+use rv_helper::engine::Caller;
 use rv_helper::sysfs::Layout;
 use rv_helper::{Config, Engine, serve};
 use zbus::proxy::CacheProperties;
@@ -51,6 +52,19 @@ fn build_tree(root: &Path, with_pstate: bool) {
     }
     fs::create_dir_all(power.join("AC")).unwrap();
     fs::write(power.join("AC/online"), "1\n").unwrap();
+    fs::write(power.join("AC/type"), "Mains\n").unwrap();
+
+    // Flip to Boot, como o think-lmi expõe: atributo do tipo enumeration.
+    let flip = root.join("sys/class/firmware-attributes/thinklmi/attributes/FlipToBoot");
+    fs::create_dir_all(&flip).unwrap();
+    fs::write(flip.join("type"), "enumeration\n").unwrap();
+    fs::write(flip.join("current_value"), "Disable\n").unwrap();
+    fs::write(flip.join("possible_values"), "Enable;Disable\n").unwrap();
+
+    // Um disco NVMe fictício (só o tamanho em setores, para o helper achar o dispositivo).
+    let bloco = root.join("sys/block/nvme0n1");
+    fs::create_dir_all(&bloco).unwrap();
+    fs::write(bloco.join("size"), "1000215216\n").unwrap();
 
     let cpu = root.join("sys/devices/system/cpu");
     for policy in ["policy0", "policy1"] {
@@ -147,15 +161,20 @@ struct Harness {
 
 /// Sobe o servidor e um cliente no mesmo barramento privado.
 async fn harness(root: &Path, state: &Path, authorized: bool) -> Harness {
+    harness_com(root, state, authorized, |_| {}).await
+}
+
+/// Como [`harness`], mas deixa o teste ajustar a configuração (ferramentas, tamanhos).
+async fn harness_com(
+    root: &Path,
+    state: &Path,
+    authorized: bool,
+    ajustar: impl FnOnce(&mut Config),
+) -> Harness {
     let bus = spawn_bus();
-    let engine = Engine::new(
-        &Config {
-            sysfs_root: root.to_path_buf(),
-            state_dir: state.to_path_buf(),
-        },
-        Arc::new(Fixed(authorized)),
-    )
-    .unwrap();
+    let mut cfg = Config::new(root, state);
+    ajustar(&mut cfg);
+    let engine = Engine::new(&cfg, Arc::new(Fixed(authorized))).unwrap();
     let server = serve(
         zbus::connection::Builder::address(bus.address.as_str()),
         Arc::clone(&engine),
@@ -411,4 +430,337 @@ fn caminhos_resolvidos_ficam_sob_a_raiz() {
     assert!(layout.files(SettingKey::CpuEpp).len() == 2);
     // O decoy `module/` e o AC não podem ser escolhidos.
     assert!(layout.files(SettingKey::FnLock)[0].ends_with("VPC2004:00/fn_lock"));
+}
+
+fn caller() -> Caller {
+    Caller::default()
+}
+
+fn escreve(path: impl AsRef<Path>, conteudo: &str) {
+    fs::write(path, conteudo).unwrap();
+}
+
+fn capacidade(root: &Path, valor: &str) {
+    escreve(bat(root, "BAT0", "capacity"), &format!("{valor}\n"));
+}
+
+fn ac(root: &Path, online: bool) {
+    escreve(
+        root.join("sys/class/power_supply/AC/online"),
+        if online { "1\n" } else { "0\n" },
+    );
+}
+
+#[tokio::test]
+async fn limite_de_carga_rejeita_abaixo_de_80_e_persiste() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    build_tree(root.path(), true);
+    let h = harness(root.path(), state.path(), true).await;
+
+    let err = h.proxy.set_charge_limit(79).await.unwrap_err();
+    assert_eq!(error_name(&err), ERR_INVALID_VALUE);
+    let err = h.proxy.set_charge_limit(101).await.unwrap_err();
+    assert_eq!(error_name(&err), ERR_INVALID_VALUE);
+    assert_eq!(h.proxy.charge_limit().await.unwrap(), 0);
+
+    h.proxy.set_charge_limit(85).await.unwrap();
+    assert_eq!(h.proxy.charge_limit().await.unwrap(), 85);
+    let estado = fs::read_to_string(state.path().join("state.json")).unwrap();
+    assert!(estado.contains("\"charge_limit\": 85"), "estado: {estado}");
+    drop(h);
+
+    // Reiniciar o helper reaplica o limite (o property volta a 85).
+    let h = harness(root.path(), state.path(), true).await;
+    assert_eq!(h.proxy.charge_limit().await.unwrap(), 85);
+}
+
+#[tokio::test]
+async fn limite_de_carga_segue_capacidade_com_histerese() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    build_tree(root.path(), true);
+    let h = harness(root.path(), state.path(), true).await;
+    let ler = || read(bat(root.path(), "BAT0", "charge_types"));
+
+    h.proxy.set_charge_limit(85).await.unwrap();
+    ac(root.path(), true);
+    capacidade(root.path(), "50");
+    h.engine.limit_tick().await;
+    assert_eq!(ler(), "Standard");
+
+    capacidade(root.path(), "86");
+    h.engine.limit_tick().await;
+    assert_eq!(ler(), "Long_Life", "atingiu o limite: para de carregar");
+
+    // Na faixa de histerese (82 a 84) mantém Long_Life.
+    capacidade(root.path(), "83");
+    h.engine.limit_tick().await;
+    assert_eq!(ler(), "Long_Life");
+
+    capacidade(root.path(), "81");
+    h.engine.limit_tick().await;
+    assert_eq!(
+        ler(),
+        "Standard",
+        "caiu abaixo de limite - 3: volta a carregar"
+    );
+
+    // Na bateria não se troca o modo.
+    ac(root.path(), false);
+    capacidade(root.path(), "90");
+    h.engine.limit_tick().await;
+    assert_eq!(ler(), "Standard");
+}
+
+#[tokio::test]
+async fn limite_80_e_fixo_e_cem_desliga() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    build_tree(root.path(), true);
+    let h = harness(root.path(), state.path(), true).await;
+    let ler = || read(bat(root.path(), "BAT0", "charge_types"));
+    ac(root.path(), true);
+
+    h.proxy.set_charge_limit(80).await.unwrap();
+    capacidade(root.path(), "80");
+    h.engine.limit_tick().await;
+    assert_eq!(ler(), "Long_Life");
+
+    h.proxy.set_charge_limit(100).await.unwrap();
+    assert_eq!(h.proxy.charge_limit().await.unwrap(), 0);
+    assert_eq!(ler(), "Standard", "sem limite volta ao modo padrão");
+    capacidade(root.path(), "95");
+    h.engine.limit_tick().await;
+    assert_eq!(
+        ler(),
+        "Standard",
+        "emulação desligada não mexe mais no modo"
+    );
+}
+
+#[tokio::test]
+async fn escolha_manual_de_modo_desliga_o_limite() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    build_tree(root.path(), true);
+    let h = harness(root.path(), state.path(), true).await;
+    ac(root.path(), true);
+    capacidade(root.path(), "90");
+
+    h.proxy.set_charge_limit(85).await.unwrap();
+    h.proxy.set("charge_type", "Fast").await.unwrap();
+    assert_eq!(h.proxy.charge_limit().await.unwrap(), 0);
+    h.engine.limit_tick().await;
+    assert_eq!(read(bat(root.path(), "BAT0", "charge_types")), "Fast");
+}
+
+#[tokio::test]
+async fn ventilador_limpeza_de_poeira_volta_ao_modo_anterior() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    build_tree(root.path(), true);
+    let h = harness(root.path(), state.path(), true).await;
+    let fan = root.path().join("sys/devices/platform/VPC2004:00/fan_mode");
+
+    let err = h.proxy.set("fan_mode", "2").await.unwrap_err();
+    assert_eq!(
+        error_name(&err),
+        ERR_INVALID_VALUE,
+        "limpeza só via StartFanDustCleaning"
+    );
+
+    h.engine
+        .start_fan_dust_cleaning(60, &caller())
+        .await
+        .unwrap();
+    assert_eq!(read(&fan), "2");
+    // Prazo ainda não venceu.
+    assert!(!h.engine.fan_tick(agora()).await);
+    assert_eq!(read(&fan), "2");
+    // Depois do prazo, volta ao modo anterior (1).
+    assert!(h.engine.fan_tick(agora() + 120).await);
+    assert_eq!(read(&fan), "1");
+}
+
+#[tokio::test]
+async fn flip_to_boot_escreve_o_texto_do_firmware() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    build_tree(root.path(), true);
+    let h = harness(root.path(), state.path(), true).await;
+    let atributo = root
+        .path()
+        .join("sys/class/firmware-attributes/thinklmi/attributes/FlipToBoot/current_value");
+
+    h.proxy.set("flip_to_boot", "1").await.unwrap();
+    assert_eq!(read(&atributo), "Enable");
+    assert_eq!(h.proxy.get("flip_to_boot").await.unwrap(), "1");
+}
+
+#[tokio::test]
+async fn diagnostico_de_memoria_emite_sinais_e_persiste() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    build_tree(root.path(), true);
+    let h = harness_com(root.path(), state.path(), true, |c| {
+        c.memory_limit_mib = 32;
+    })
+    .await;
+
+    let mut fim = h.proxy.receive_diagnostic_finished().await.unwrap();
+    let mut progresso = h.proxy.receive_diagnostic_progress().await.unwrap();
+    let id = h.proxy.start_diagnostic("memory").await.unwrap();
+
+    let sinal = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            let s = fim.next().await.expect("stream aberto");
+            if *s.args().unwrap().id() == id {
+                return s;
+            }
+        }
+    })
+    .await
+    .expect("diagnóstico terminou");
+    let json: serde_json::Value =
+        serde_json::from_str(sinal.args().unwrap().result_json()).unwrap();
+    assert_eq!(json["kind"], "memory");
+    // Sem root o mlock falha: vira aviso, nunca falha do teste.
+    assert_ne!(json["status"], "fail", "json: {json}");
+    assert!(progresso.next().await.is_some(), "houve progresso");
+
+    let ultimos: serde_json::Value =
+        serde_json::from_str(&h.proxy.last_diagnostics().await.unwrap()).unwrap();
+    assert_ne!(ultimos["memory"]["status"], "fail");
+}
+
+#[tokio::test]
+async fn diagnostico_rejeita_tipos_do_app_e_sem_polkit() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    build_tree(root.path(), true);
+    let h = harness(root.path(), state.path(), true).await;
+    let err = h.proxy.start_diagnostic("battery").await.unwrap_err();
+    assert_eq!(error_name(&err), ERR_UNSUPPORTED);
+
+    let h = harness(root.path(), state.path(), false).await;
+    let err = h.proxy.start_diagnostic("memory").await.unwrap_err();
+    assert_eq!(error_name(&err), ERR_NOT_AUTHORIZED);
+    // SsdHealth não pede autorização.
+    let json: serde_json::Value =
+        serde_json::from_str(&h.proxy.ssd_health().await.unwrap()).unwrap();
+    assert!(json["devices"].is_array());
+}
+
+/// Script `smartctl` falso: responde com JSON fixo. Só para teste; o caminho entra na Config.
+fn smartctl_falso(dir: &Path) -> PathBuf {
+    let json = dir.join("nvme.json");
+    fs::write(
+        &json,
+        r#"{
+  "smartctl": {"exit_status": 0},
+  "model_name": "Modelo Ficticio NVMe",
+  "user_capacity": {"bytes": 512110190592},
+  "smart_status": {"passed": true},
+  "temperature": {"current": 41},
+  "nvme_smart_health_information_log": {
+    "critical_warning": 0, "temperature": 41, "available_spare": 100,
+    "available_spare_threshold": 10, "percentage_used": 3,
+    "data_units_read": 1000, "data_units_written": 2000, "power_cycles": 77,
+    "power_on_hours": 1500, "unsafe_shutdowns": 4, "media_errors": 0,
+    "num_err_log_entries": 0
+  },
+  "nvme_self_test_log": {"current_self_test_operation": {"value": 0}, "table": [
+    {"self_test_result": {"value": 0, "string": "Completed without error"}}
+  ]}
+}"#,
+    )
+    .unwrap();
+    let script = dir.join("smartctl");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ncase \"$*\" in\n  *\"-t short\"*) echo '{{\"smartctl\":{{\"exit_status\":0}}}}' ;;\n  *) cat '{}' ;;\nesac\n",
+            json.display()
+        ),
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+#[tokio::test]
+async fn disco_com_smartctl_falso_e_ssd_health() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let ferramentas = tempfile::tempdir().unwrap();
+    build_tree(root.path(), true);
+    let script = smartctl_falso(ferramentas.path());
+    let h = harness_com(root.path(), state.path(), true, |c| {
+        c.tools.smartctl = script.clone();
+        c.raw_read = false;
+        c.self_test_max_secs = 30;
+        c.self_test_poll_ms = 50;
+    })
+    .await;
+
+    let mut fim = h.proxy.receive_diagnostic_finished().await.unwrap();
+    let id = h.proxy.start_diagnostic("disk").await.unwrap();
+    let sinal = tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            let s = fim.next().await.expect("stream aberto");
+            if *s.args().unwrap().id() == id {
+                return s;
+            }
+        }
+    })
+    .await
+    .expect("disco terminou");
+    let json: serde_json::Value =
+        serde_json::from_str(sinal.args().unwrap().result_json()).unwrap();
+    assert_eq!(json["kind"], "disk");
+    assert_eq!(json["status"], "pass", "json: {json}");
+    let autoteste = json["details"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["label"] == "Autoteste curto")
+        .expect("linha do autoteste");
+    assert_eq!(autoteste["status"], "pass");
+
+    let saude: serde_json::Value =
+        serde_json::from_str(&h.proxy.ssd_health().await.unwrap()).unwrap();
+    let dispositivo = &saude["devices"][0];
+    assert_eq!(dispositivo["protocol"], "nvme");
+    assert_eq!(dispositivo["percentage_used"], 3);
+    assert_eq!(dispositivo["data_written_bytes"], 2000u64 * 512_000);
+    assert!(dispositivo.get("serial_number").is_none(), "sem serial");
+}
+
+#[tokio::test]
+async fn diagnostico_cancelado_nao_vira_pass() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    build_tree(root.path(), true);
+    let h = harness_com(root.path(), state.path(), true, |c| {
+        c.memory_limit_mib = 64;
+    })
+    .await;
+    let mut fim = h.proxy.receive_diagnostic_finished().await.unwrap();
+    let id = h.proxy.start_diagnostic("memory").await.unwrap();
+    h.proxy.cancel_diagnostic(&id).await.unwrap();
+    let sinal = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            let s = fim.next().await.expect("stream aberto");
+            if *s.args().unwrap().id() == id {
+                return s;
+            }
+        }
+    })
+    .await
+    .expect("terminou");
+    let json: serde_json::Value =
+        serde_json::from_str(sinal.args().unwrap().result_json()).unwrap();
+    assert_eq!(json["status"], "cancelled", "json: {json}");
 }

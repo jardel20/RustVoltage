@@ -99,6 +99,7 @@ Tokens de cor e medida (somente leitura) estão em `ui/theme.slint`.
 ## Structs
 
 ### `Capabilities`
+- `flip-to-boot` (bool): o atributo Flip to Boot existe nesta máquina.
 Todos `bool`. `false` = a UI esconde ou desabilita (com explicação) o recurso.
 | Campo | Significado |
 |---|---|
@@ -121,6 +122,7 @@ Perfis de energia são exibidos quando `platform-profile || power-profiles-daemo
 | `message` | string | texto do banner (já traduzido pelo Rust) |
 
 ### `BatteryVm`
+- `charge-limit` (int): limite de carga em %, 80..99 quando ativo; `100` = sem limite (ou indisponível). Vem da propriedade `ChargeLimit` do helper, em que `0` significa desligado.
 | Campo | Tipo | Unidade / valores |
 |---|---|---|
 | `percent` | int | 0..100 |
@@ -171,7 +173,8 @@ Regras do veredito: `none` sem tomada; com UCSI > 0 pela potência (limiar `sett
 | Campo | Tipo | Valores |
 |---|---|---|
 | `fn-lock`, `camera-on`, `usb-charging-on`, `mic-mute-led-on` | bool | |
-| `fan-mode` | string | texto legível do modo do ventilador (somente leitura) |
+| `fan-mode-value` | int | `0` silencioso, `1` padrão, `4` dissipação eficiente; `2` = limpeza de poeira em andamento; `-1` = não lido |
+| `flip-to-boot-on` | bool | Flip to Boot ligado (só exibido com `caps.flip-to-boot`) |
 | `kbd-backlight`, `kbd-backlight-max` | int | nível atual e máximo |
 | `brightness-percent` | int | 0..100 |
 
@@ -263,8 +266,20 @@ Enum `RuleAction`: `none`, `set-profile`, `set-setting`, `apply-profile`, `notif
 - `busy = true` durante a gravação; desabilita o controle e mostra "Aplicando…".
 - `error` não vazio mostra o erro em vermelho embaixo do controle. Limpe ao concluir com sucesso.
 
+## Áudio, Hardware Scan e SSD
+- `AudioVm` (`audio`): `output-enabled` (preset diferente de `off`), `preset`, `eq-gains` (10 bandas, dB, já com a curva efetiva da predefinição), `noise-suppression`, `conference`, estado do motor (`pipewire-running`, `engine-running`, `output-running`, `input-running`, `output-target`, `input-target`), `error` (pt-BR) e `applying`. O Rust aplica o motor num worker (`spawn_blocking`) e a UI só recebe o resultado.
+- Equalizador: arrastar uma banda envia `audio-set-band`; o Rust aplica com debounce de 400 ms. Predefinições: a curva da predefinição vira a base do personalizado.
+- `DiagCardVm` (`diag`): `kind`, `status`, `summary` (vem do backend em pt-BR, tratado como dado), `last-run` (data local, "" = nunca), `details` (`DiagDetailVm`: `label`, `value`, `status`), `running`, `percent` e `progress`. Testes de tela e teclado não passam pelo Rust (ver `components/pixel-test.slint` e `pages/diagnostics.slint`).
+- `SsdDeviceVm` (`ssd-devices`): um por dispositivo lido pelo helper. Campos numéricos com `-1` = desconhecido. `wear-percent` é o percentual usado (NVMe pode passar de 100). `ssd-wear-series` e `ssd-written-series` são `SeriesVm` (desgaste em % e GB gravados por dia, diferença entre dias consecutivos da tabela `ssd_health`).
+- Gravação do SSD: uma linha por dia no histórico (`history.record_ssd`), na primeira leitura bem-sucedida do dia. Leitura automática a cada 10 min com o helper ligado e ao abrir a tela.
+- Alertas de SSD (`SsdWear`, `SsdSpareLow`, `SsdMediaErrors`, `SsdCriticalWarning`) passam pelo fluxo de notificações existente.
+
 ## Enums
-- `Page`: `home`, `battery`, `power`, `devices`, `history`, `rules`, `system`, `settings`.
+- `Page`: `home`, `battery`, `power`, `devices`, `audio`, `history`, `rules`, `diagnostics`, `ssd`, `system`, `settings`.
+- `AudioPresetVm`: `off`, `dynamic`, `movie`, `music`, `voice`, `laptop-speakers`, `custom`.
+- `ConferenceVm`: `normal`, `only-my-voice`, `room-many-voices`, `custom`.
+- `DiagStatusVm`: `none` (nunca executado), `pass`, `warning`, `fail`, `skipped`, `cancelled`.
+- `SsdSmartVm`: `unknown`, `ok`, `fail`.
 - `ChargeState`: `unknown`, `charging`, `discharging`, `full`, `not-charging`.
 - `PowerProfile`: `economy`, `balanced`, `performance`.
 - `HelperState`: `ok`, `missing`, `outdated`, `error`.
@@ -284,7 +299,11 @@ Enum `RuleAction`: `none`, `set-profile`, `set-setting`, `apply-profile`, `notif
 | Início | `battery`, `power`, `sensors[0]`, `charger`, `devices`, `profiles`, `caps` | `set-power-profile`, `set-fn-lock`, `set-camera`, `start/cancel-travel-mode`, `profile-activate` |
 | Bateria | `battery`, `caps`, `actions.charge-mode`, `actions.conservation`, `actions.travel` | `set-charge-mode`, `set-conservation-mode`, `start/cancel-travel-mode` |
 | Energia | `power`, `caps`, `settings.advanced`, `actions.power-profile`, `actions.epp`, `actions.turbo`, `actions.perf-cap` | `set-power-profile`, `set-epp`, `set-turbo`, `set-perf-cap` |
-| Dispositivos | `devices`, `caps`, `actions.fn-lock`, `actions.camera`, `actions.usb-charging`, `actions.kbd-backlight`, `actions.brightness` | `set-fn-lock`, `set-camera`, `set-usb-charging`, `set-kbd-backlight`, `set-brightness` |
+| Bateria (limite) | `battery.charge-limit`, `caps.charge-type-selector`, `actions.charge-limit` | `set-charge-limit` (80..100; 100 = sem limite) |
+| Dispositivos | `devices`, `caps`, `actions.fn-lock`, `actions.camera`, `actions.usb-charging`, `actions.kbd-backlight`, `actions.brightness`, `actions.fan-mode`, `actions.fan-clean`, `actions.flip-to-boot` | `set-fn-lock`, `set-camera`, `set-usb-charging`, `set-kbd-backlight`, `set-brightness`, `set-fan-mode` (0, 1, 4), `fan-dust-cleaning` (segundos), `set-flip-to-boot` |
+| Áudio | `audio` | `audio-set-output`, `audio-set-preset` (`off`, `dynamic`, `movie`, `music`, `voice`, `laptop`, `custom`), `audio-set-band` (banda 0..9, dB), `audio-set-noise`, `audio-set-conference` (`normal`, `solo`, `sala`), `audio-refresh` |
+| Diagnóstico | `diag` (um `DiagCardVm` por tipo, na ordem memory, disk, battery, cpu, thermal, wireless, firmware, full), `pixel-test-on` (overlay do teste de pixels) | `diag-run` (tipo), `diag-cancel` (tipo), `pixel-test-changed` (entra e sai da tela cheia) |
+| Saúde do SSD | `ssd-devices`, `ssd-wear-series`, `ssd-written-series`, `ssd-notice` | `ssd-refresh` |
 | Histórico | `history` | `history-range-changed` |
 | Regras | `rules`, `profiles`, `devices.kbd-backlight-max`, `caps`, `actions.rule-save`, `actions.profile-save` | `rule-save`, `rule-delete`, `rule-set-enabled`, `profile-save`, `profile-delete`, `profile-activate` |
 | Sistema | `system`, `helper` | `copy-system-info` |

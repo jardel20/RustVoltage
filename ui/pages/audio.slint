@@ -1,0 +1,298 @@
+// Tela Áudio: aprimoramento de saída (predefinições e equalizador de 10 bandas) e microfone.
+import { Theme } from "../theme.slint";
+import { AppState, AudioPresetVm, ConferenceVm } from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { ToggleRow } from "../components/toggle-row.slint";
+import { SegmentedControl } from "../components/segmented-control.slint";
+import { Chip } from "../components/chip.slint";
+import { InfoRow } from "../components/info-row.slint";
+import { PageHeader } from "../components/page-header.slint";
+
+// Uma banda do equalizador: coluna com trilho vertical de -12 a +12 dB (arraste ou clique).
+component EqBand inherits Rectangle {
+    in property <float> gain: 0;
+    in property <string> caption;
+    in property <bool> is-enabled: true;
+    callback changed(float);
+
+    width: 46px;
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 6px;
+        alignment: start;
+        Text {
+            text: round(root.gain) + " dB";
+            color: Theme.text-secondary;
+            font-size: Theme.font-caption;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            track := Rectangle {
+                width: 18px;
+                height: 130px;
+                border-radius: 9px;
+                background: Theme.surface-pressed;
+                // Marca do ponto 0 dB.
+                Rectangle {
+                    x: 0px;
+                    y: parent.height / 2;
+                    width: parent.width;
+                    height: 1px;
+                    background: Theme.border-strong;
+                }
+                Rectangle {
+                    x: 0px;
+                    y: (1 - (root.gain + 12) / 24) * (parent.height - 18px);
+                    width: parent.width;
+                    height: 18px;
+                    border-radius: 9px;
+                    background: root.is-enabled ? Theme.accent : Theme.text-disabled;
+                }
+                ta := TouchArea {
+                    enabled: root.is-enabled;
+                    mouse-cursor: pointer;
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down) {
+                            root.changed(round(((1 - ta.mouse-y / self.height) * 24 - 12) * 2) / 2);
+                        }
+                    }
+                    moved => {
+                        if (ta.pressed) {
+                            root.changed(round(max(-12, min(12, (1 - ta.mouse-y / self.height) * 24 - 12)) * 2) / 2);
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            text: root.caption;
+            color: Theme.text-secondary;
+            font-size: Theme.font-caption;
+            horizontal-alignment: center;
+            overflow: elide;
+            width: 46px;
+        }
+    }
+}
+
+// Tecla do teste de teclado: acende quando já foi pressionada nesta sessão.
+export component AudioPage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    property <[string]> bandas: ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("Audio");
+                subtitle: @tr("Speaker enhancement and microphone processing, through PipeWire.");
+            }
+
+            if AppState.audio.error != "" : Text {
+                text: AppState.audio.error;
+                color: Theme.danger;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+
+            // Uma coluna: a largura útil da janela não comporta duas colunas de equalizador.
+            VerticalLayout {
+                spacing: 20px;
+
+                Card {
+                    title: @tr("Speakers and headphones");
+                    subtitle: @tr("Equalization and enhancement applied to the output. Turned off, the sound goes out untouched.");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/speaker-high.svg");
+
+                    ToggleRow {
+                        icon: @image-url("../icons/phosphor/speaker-high.svg");
+                        title: @tr("Audio enhancement");
+                        description: @tr("Turns the output processing on or off.");
+                        checked: AppState.audio.output-enabled;
+                        busy: AppState.audio.applying;
+                        toggled(v) => { AppState.audio-set-output(v); }
+                    }
+
+                    Text {
+                        text: @tr("Preset");
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                    }
+                    GridLayout {
+                        spacing: 8px;
+                        Row {
+                            Chip {
+                                text: @tr("Dynamic");
+                                selected: AppState.audio.preset == AudioPresetVm.dynamic;
+                                is-enabled: true;
+                                clicked => { AppState.audio-set-preset("dynamic"); }
+                            }
+                            Chip {
+                                text: @tr("Movie");
+                                selected: AppState.audio.preset == AudioPresetVm.movie;
+                                is-enabled: true;
+                                clicked => { AppState.audio-set-preset("movie"); }
+                            }
+                            Chip {
+                                text: @tr("Music");
+                                selected: AppState.audio.preset == AudioPresetVm.music;
+                                is-enabled: true;
+                                clicked => { AppState.audio-set-preset("music"); }
+                            }
+                        }
+                        Row {
+                            Chip {
+                                text: @tr("Voice/Podcast");
+                                selected: AppState.audio.preset == AudioPresetVm.voice;
+                                is-enabled: true;
+                                clicked => { AppState.audio-set-preset("voice"); }
+                            }
+                            Chip {
+                                text: @tr("Notebook speakers");
+                                selected: AppState.audio.preset == AudioPresetVm.laptop-speakers;
+                                is-enabled: true;
+                                clicked => { AppState.audio-set-preset("laptop"); }
+                            }
+                            Chip {
+                                text: @tr("Custom");
+                                selected: AppState.audio.preset == AudioPresetVm.custom;
+                                is-enabled: true;
+                                clicked => { AppState.audio-set-preset("custom"); }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: @tr("Equalizer (10 bands)");
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                    }
+                    HorizontalLayout {
+                        alignment: space-between;
+                        for banda[i] in bandas : EqBand {
+                            gain: AppState.audio.eq-gains[i];
+                            caption: banda;
+                            is-enabled: !AppState.audio.applying;
+                            changed(v) => { AppState.audio-set-band(i, v); }
+                        }
+                    }
+                    Text {
+                        text: @tr("Moving a band switches to Custom. Each change restarts the output node, which cuts the sound briefly.");
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                }
+
+                Card {
+                    title: @tr("Microphone");
+                    subtitle: @tr("Noise suppression and conference modes.");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/microphone.svg");
+
+                    ToggleRow {
+                        icon: @image-url("../icons/phosphor/microphone.svg");
+                        title: @tr("Noise suppression");
+                        description: @tr("Removes background noise. It only turns on or off: this PipeWire version has no levels.");
+                        checked: AppState.audio.noise-suppression;
+                        busy: AppState.audio.applying;
+                        toggled(v) => { AppState.audio-set-noise(v); }
+                    }
+
+                    Text {
+                        text: @tr("Conference mode");
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                    }
+                    SegmentedControl {
+                        options: [@tr("Normal"), @tr("Only my voice"), @tr("Several voices/room")];
+                        current: AppState.audio.conference == ConferenceVm.normal ? 0
+                            : (AppState.audio.conference == ConferenceVm.only-my-voice ? 1
+                            : (AppState.audio.conference == ConferenceVm.room-many-voices ? 2 : -1));
+                        is-enabled: !AppState.audio.applying;
+                        picked(i) => { AppState.audio-set-conference(i == 0 ? "normal" : (i == 1 ? "solo" : "sala")); }
+                    }
+                    if AppState.audio.conference == ConferenceVm.custom : Text {
+                        text: @tr("Custom options, set from the conference modes above.");
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("Echo cancellation comes with the noise suppression and automatic gain. This plugin cannot turn it off alone, so it stays on while either of them is on.");
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Card {
+                title: @tr("Engine status");
+                subtitle: @tr("Processes started by RustVoltage. Apply runs in the background, never on the interface thread.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/speaker-high.svg");
+                InfoRow {
+                    label: @tr("PipeWire");
+                    value: AppState.audio.pipewire-running ? @tr("Running") : @tr("Not responding");
+                }
+                InfoRow {
+                    label: @tr("Output");
+                    value: AppState.audio.output-running ? (AppState.audio.output-target != "" ? AppState.audio.output-target : @tr("Running")) : @tr("Stopped");
+                }
+                InfoRow {
+                    label: @tr("Microphone");
+                    value: AppState.audio.input-running ? (AppState.audio.input-target != "" ? AppState.audio.input-target : @tr("Running")) : @tr("Stopped");
+                }
+                InfoRow {
+                    label: @tr("Applying");
+                    value: AppState.audio.applying ? @tr("Yes") : @tr("No");
+                }
+            }
+
+            Card {
+                title: @tr("Limitations");
+                subtitle: @tr("Behavior of the processing chain on this system.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/info.svg");
+                Text {
+                    text: @tr("• Each change to the equalizer restarts the output node, with a short audio cut.");
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("• Noise suppression has no levels: it is on or off.");
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("• Echo cancellation cannot be turned off on its own with PipeWire 1.6.");
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}

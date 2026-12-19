@@ -9,6 +9,7 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;
 
+use rv_dbus::DiagnosticResult;
 use serde::{Deserialize, Serialize};
 
 const STATE_FILE: &str = "state.json";
@@ -24,6 +25,22 @@ pub struct Persisted {
     /// Modo viagem ativo, se houver.
     #[serde(default)]
     pub travel: Option<Travel>,
+    /// Limite de carga emulado (80..=99). `None` = desativado.
+    #[serde(default)]
+    pub charge_limit: Option<u8>,
+    /// Limpeza de poeira do ventilador em andamento, se houver.
+    #[serde(default)]
+    pub fan_boost: Option<FanBoost>,
+    /// Últimos resultados do Hardware Scan executados no helper, por tipo.
+    #[serde(default)]
+    pub last_diagnostics: BTreeMap<String, DiagnosticResult>,
+}
+
+/// Limpeza de poeira em andamento: o modo a restaurar e o prazo (UNIX, s).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FanBoost {
+    pub previous: String,
+    pub until: u64,
 }
 
 /// Estado de um modo viagem em andamento.
@@ -86,6 +103,23 @@ mod tests {
         save(dir.path(), &state).unwrap();
         assert_eq!(load(dir.path()).unwrap(), state);
         assert!(!dir.path().join(TMP_FILE).exists());
+    }
+
+    #[test]
+    fn estado_antigo_sem_campos_novos_carrega() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join(STATE_FILE),
+            br#"{"settings": {"fn_lock": "1"}, "travel": null}"#,
+        )
+        .unwrap();
+        let estado = load(dir.path()).unwrap();
+        assert_eq!(
+            estado.settings.get("fn_lock").map(String::as_str),
+            Some("1")
+        );
+        assert!(estado.charge_limit.is_none() && estado.fan_boost.is_none());
+        assert!(estado.last_diagnostics.is_empty());
     }
 
     #[test]

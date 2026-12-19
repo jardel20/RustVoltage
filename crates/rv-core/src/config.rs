@@ -37,6 +37,8 @@ pub struct Config {
     pub notifications: crate::notify_policy::NotifyConfig,
     pub profiles: Vec<crate::profiles::UserProfile>,
     pub rules: Vec<crate::rules::Rule>,
+    /// Equalizador de saída e microfone (`[audio]`). Ausente em configs antigas = padrão.
+    pub audio: crate::audio::AudioConfig,
 }
 
 impl Default for Config {
@@ -54,6 +56,7 @@ impl Default for Config {
             notifications: Default::default(),
             profiles: Vec::new(),
             rules: Vec::new(),
+            audio: Default::default(),
         }
     }
 }
@@ -174,6 +177,16 @@ mod tests {
         assert_eq!(load_from(&path), Config::default());
         assert!(!path.exists());
         assert!(dir.path().join("config.toml.bak").exists());
+    }
+
+    #[test]
+    fn config_antiga_sem_audio_carrega() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "theme = \"dark\"\nadvanced_mode = true\n").unwrap();
+        let cfg = load_from(&path);
+        assert_eq!(cfg.theme, ThemeMode::Dark);
+        assert_eq!(cfg.audio, crate::audio::AudioConfig::default());
     }
 
     #[test]

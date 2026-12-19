@@ -4,16 +4,20 @@
 //! regras e os alertas, executa as ações (helper, PPD, logind) e empurra o estado para a
 //! UI. A thread da UI nunca espera nada daqui: toda mensagem sai por `Saida`, que agenda a
 //! atualização no laço de eventos do Slint.
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomOrd};
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
+use rv_core::audio::{AudioEngine, AudioStatus, ConferenceMode, EqGraph, OutputPreset};
 use rv_core::battery::ChargeStatus;
 use rv_core::caps::{self, Capabilities};
 use rv_core::config::{self, Config, ThemeMode};
+use rv_core::diagnostics;
 use rv_core::display::{self, Brightness};
+use rv_core::fan::FAN_DUST_MAX_SECS;
 use rv_core::helper::{MSG_HELPER_AUSENTE, friendly_error};
 use rv_core::history::{self, History};
 use rv_core::network;
@@ -26,7 +30,7 @@ use rv_core::sysfs::SysfsRoot;
 use rv_core::system_info::{self, SystemInfo};
 use rv_core::thermal;
 use rv_core::usbc;
-use rv_dbus::SettingKey;
+use rv_dbus::{DiagnosticKind, DiagnosticResult, SettingKey, SsdHealth};
 use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
@@ -35,7 +39,8 @@ use crate::convert::{
 };
 use crate::helper_link::{Enlace, EvHelper};
 use crate::model::{
-    ACOES, Acao, DispositivosVivo, EstadoAcao, HistoricoVivo, Janela, MsgUi, Tipo, Vivo, t,
+    ACOES, Acao, AudioVivo, DiagVivo, DispositivosVivo, EstadoAcao, HistoricoVivo, Janela, MsgUi,
+    SsdVivo, Tipo, Vivo, t,
 };
 use crate::shot::Sobreposicoes;
 use crate::tray::Bandeja;
@@ -74,6 +79,46 @@ pub enum Cmd {
     AjusteInt(String, i32),
     CopiarFicha,
     Janela(Janela),
+    LimiteCarga(i32),
+    Ventilador(u8),
+    LimpezaPoeira(u32),
+    FlipToBoot(bool),
+    Diagnostico(String),
+    CancelarDiagnostico(String),
+    SsdAtualizar,
+    AudioAtualizar,
+    AudioSaida(bool),
+    AudioPredefinido(String),
+    AudioBanda(i32, f32),
+    AudioRuido(bool),
+    AudioModo(String),
+}
+
+/// Motor de áudio compartilhado entre o controlador (worker) e a thread principal, que o
+/// desliga ao sair. Toda chamada ao `AudioEngine` roda em `spawn_blocking`.
+pub struct MotorAudio {
+    pub engine: std::sync::Mutex<AudioEngine>,
+    /// Cada pedido de aplicação ganha um número; só o mais recente é executado.
+    pub geracao: AtomicU64,
+    /// Definido ao sair: nenhuma aplicação nova pode subir processos depois disso.
+    pub encerrando: AtomicBool,
+}
+
+impl MotorAudio {
+    pub fn novo(engine: AudioEngine) -> Arc<Self> {
+        Arc::new(Self {
+            engine: std::sync::Mutex::new(engine),
+            geracao: AtomicU64::new(0),
+            encerrando: AtomicBool::new(false),
+        })
+    }
+
+    /// Encerra os pipelines e restaura os padrões. Chamado uma vez, ao sair do app.
+    pub fn encerrar(&self) {
+        self.encerrando.store(true, AtomOrd::SeqCst);
+        let mut eng = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+        eng.shutdown();
+    }
 }
 
 /// Eventos internos (de tarefas em segundo plano).
@@ -84,6 +129,21 @@ enum Interno {
         acao: Acao,
         erro: Option<String>,
         sucesso: Option<String>,
+    },
+    DiagProgresso {
+        chave: String,
+        percent: u8,
+        mensagem: String,
+    },
+    DiagFim {
+        chave: String,
+        resultado: Result<DiagnosticResult, String>,
+    },
+    DiagCarregados(BTreeMap<String, DiagnosticResult>),
+    Ssd(Result<SsdHealth, String>),
+    Audio {
+        status: Option<AudioStatus>,
+        erro: Option<String>,
     },
 }
 
@@ -127,11 +187,26 @@ pub struct Controlador {
     salvar_pendente: Option<Instant>,
     bandeja: Option<ksni::Handle<Bandeja>>,
     proximo: Instant,
+    audio: Arc<MotorAudio>,
+    audio_status: Option<AudioStatus>,
+    audio_erro: String,
+    audio_aplicando: bool,
+    diag_resultados: BTreeMap<String, DiagnosticResult>,
+    diag_rodando: BTreeMap<String, (u8, String)>,
+    diag_cancelar: HashMap<String, Arc<AtomicBool>>,
+    ssd: Option<SsdHealth>,
+    ssd_aviso: String,
+    ssd_em_curso: bool,
+    ssd_lido: Option<Instant>,
+    ultimo_dia_ssd: Option<i64>,
 }
 
 const ATRASO_TEMPERATURA: Duration = Duration::from_secs(30);
 const INTERVALO_SSID: Duration = Duration::from_secs(30);
 const INTERVALO_HISTORICO_UI: Duration = Duration::from_secs(60);
+const INTERVALO_SSD: Duration = Duration::from_secs(600);
+/// Dias de tendência do SSD mostrados no gráfico.
+const DIAS_TENDENCIA_SSD: i64 = 90;
 
 impl Controlador {
     /// Prepara o controlador: conexões, capacidades, configuração e histórico.
@@ -140,6 +215,7 @@ impl Controlador {
         cmd_rx: UnboundedReceiver<Cmd>,
         visibilidade: Arc<Visibilidade>,
         sobre: Sobreposicoes,
+        audio: Arc<MotorAudio>,
     ) -> Controlador {
         let (helper_tx, helper_rx) = tokio::sync::mpsc::unbounded_channel();
         let (interno_tx, interno_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -227,6 +303,18 @@ impl Controlador {
             salvar_pendente: None,
             bandeja: None,
             proximo: Instant::now(),
+            audio,
+            audio_status: None,
+            audio_erro: String::new(),
+            audio_aplicando: false,
+            diag_resultados: BTreeMap::new(),
+            diag_rodando: BTreeMap::new(),
+            diag_cancelar: HashMap::new(),
+            ssd: None,
+            ssd_aviso: String::new(),
+            ssd_em_curso: false,
+            ssd_lido: None,
+            ultimo_dia_ssd: None,
         }
     }
 
@@ -268,6 +356,13 @@ impl Controlador {
         self.enviar_config();
         self.enviar_regras();
         self.enviar_perfis();
+        self.carregar_diagnosticos();
+        self.enviar_diag();
+        if self.cfg.audio.output.preset != OutputPreset::Off || self.cfg.audio.input.ativo() {
+            self.agendar_audio(Duration::ZERO);
+        } else {
+            self.enviar_audio();
+        }
         self.coletar().await;
         self.enviar_historico();
 
@@ -373,6 +468,54 @@ impl Controlador {
                 }
                 self.enviar_vivo();
                 self.visibilidade.acordar.notify_one();
+            }
+            Interno::DiagProgresso {
+                chave,
+                percent,
+                mensagem,
+            } => {
+                if let Some(estado) = self.diag_rodando.get_mut(&chave) {
+                    *estado = (percent, mensagem);
+                    self.enviar_diag();
+                }
+            }
+            Interno::DiagFim { chave, resultado } => {
+                self.diag_rodando.remove(&chave);
+                self.diag_cancelar.remove(&chave);
+                let r = match resultado {
+                    Ok(r) => r,
+                    // Falha antes de rodar (ex.: helper ausente): o cartão mostra o motivo.
+                    Err(msg) => {
+                        let agora = agora_unix() as u64;
+                        let tipo = chave
+                            .parse::<DiagnosticKind>()
+                            .unwrap_or(DiagnosticKind::Full);
+                        DiagnosticResult::new(tipo, agora, agora, msg, Vec::new())
+                    }
+                };
+                self.diag_resultados.insert(chave, r);
+                self.enviar_diag();
+            }
+            Interno::DiagCarregados(mapa) => {
+                for (chave, r) in mapa {
+                    let mais_novo = self
+                        .diag_resultados
+                        .get(&chave)
+                        .is_none_or(|atual| r.finished >= atual.finished);
+                    if mais_novo {
+                        self.diag_resultados.insert(chave, r);
+                    }
+                }
+                self.enviar_diag();
+            }
+            Interno::Ssd(resultado) => self.tratar_ssd(resultado),
+            Interno::Audio { status, erro } => {
+                self.audio_aplicando = false;
+                if status.is_some() {
+                    self.audio_status = status;
+                }
+                self.audio_erro = erro.unwrap_or_default();
+                self.enviar_audio();
             }
         }
     }
@@ -517,7 +660,93 @@ impl Controlador {
                 self.copiar(ficha, idioma);
             }
             Cmd::Janela(j) => self.enviar(MsgUi::Janela(j)),
+            Cmd::LimiteCarga(valor) => self.limite_carga(valor, idioma),
+            Cmd::Ventilador(modo) => {
+                let sucesso = t(idioma, "Modo do ventilador alterado", "Fan mode changed");
+                self.acao_helper(
+                    Acao::FanMode,
+                    vec![(SettingKey::FanMode, modo.to_string())],
+                    sucesso,
+                );
+            }
+            Cmd::LimpezaPoeira(segundos) => self.limpeza_poeira(segundos, idioma),
+            Cmd::FlipToBoot(ligado) => {
+                let sucesso = t(idioma, "Flip to Boot atualizado", "Flip to Boot updated");
+                self.acao_helper(
+                    Acao::FlipToBoot,
+                    vec![(SettingKey::FlipToBoot, bit(ligado))],
+                    sucesso,
+                );
+            }
+            Cmd::Diagnostico(nome) => match nome.parse::<DiagnosticKind>() {
+                Ok(kind) => self.iniciar_diagnostico(kind),
+                Err(msg) => self.toast(Tipo::Erro, msg),
+            },
+            Cmd::CancelarDiagnostico(chave) => {
+                if let Some(cancelar) = self.diag_cancelar.get(&chave) {
+                    cancelar.store(true, AtomOrd::Relaxed);
+                }
+            }
+            Cmd::SsdAtualizar => self.atualizar_ssd(),
+            Cmd::AudioAtualizar => self.atualizar_status_audio(),
+            Cmd::AudioSaida(ligado) => {
+                let preset = &mut self.cfg.audio.output.preset;
+                *preset = match (ligado, *preset) {
+                    (true, OutputPreset::Off) => OutputPreset::Dynamic,
+                    (true, atual) => atual,
+                    (false, _) => OutputPreset::Off,
+                };
+                self.audio_mudou(Duration::ZERO);
+            }
+            Cmd::AudioPredefinido(nome) => {
+                if let Some(preset) = preset_de(&nome) {
+                    self.cfg.audio.output.preset = preset;
+                    self.audio_mudou(Duration::ZERO);
+                }
+            }
+            Cmd::AudioBanda(indice, ganho) => {
+                if let Some(g) = self
+                    .cfg
+                    .audio
+                    .output
+                    .custom_gains_db
+                    .get_mut(indice.max(0) as usize)
+                {
+                    *g = ganho.clamp(-12.0, 12.0);
+                }
+                // Ao editar uma predefinição, a curva dela vira o ponto de partida do personalizado.
+                if self.cfg.audio.output.preset != OutputPreset::Custom {
+                    let base = &self.cfg.audio.output;
+                    if let Some(grafo) = EqGraph::for_preset(base.preset, &base.custom_gains_db) {
+                        self.cfg.audio.output.custom_gains_db = grafo.gains_db;
+                    }
+                }
+                self.cfg.audio.output.preset = OutputPreset::Custom;
+                // Arrastar um slider gera muitos pedidos: espera 400 ms de silêncio.
+                self.audio_mudou(Duration::from_millis(400));
+            }
+            Cmd::AudioRuido(ligado) => {
+                self.cfg.audio.input.noise_suppression = ligado;
+                self.cfg.audio.input.mode = ConferenceMode::Custom;
+                self.audio_mudou(Duration::ZERO);
+            }
+            Cmd::AudioModo(nome) => {
+                let modo = match nome.as_str() {
+                    "solo" => ConferenceMode::OnlyMyVoice,
+                    "sala" => ConferenceMode::RoomManyVoices,
+                    _ => ConferenceMode::Normal,
+                };
+                self.cfg.audio.input.set_mode(modo);
+                self.audio_mudou(Duration::ZERO);
+            }
         }
+    }
+
+    /// Lê o limite de carga e o Flip to Boot a cada ciclo (podem mudar fora do app).
+    async fn ler_firmware(&mut self) -> Option<u8> {
+        self.caps.flip_to_boot = caps::probe_flip_to_boot(&self.raiz);
+        let proxy = self.enlace.proxy()?;
+        proxy.charge_limit().await.ok().filter(|v| *v != 0)
     }
 
     // ---------- Coleta ----------
@@ -538,6 +767,7 @@ impl Controlador {
             self.ssid_lido = Some(Instant::now());
         }
 
+        let limite_carga = self.ler_firmware().await;
         let mut snap = snapshot::read_snapshot(&self.raiz, &self.caps);
         if let Some(perfil) = self.perfil_atual().await {
             snap.power_profile = Some(perfil);
@@ -558,9 +788,15 @@ impl Controlador {
             acoes: self.acoes.clone(),
             idioma,
             wifi: self.wifi,
+            limite_carga,
         };
         self.ultimo = Some(vivo.clone());
         self.enviar(MsgUi::Vivo(Box::new(vivo)));
+
+        // SSD: leitura a cada 10 min quando o helper está ligado (a gravação no histórico é diária).
+        if self.enlace.conectado() && self.ssd_lido.is_none_or(|t| t.elapsed() >= INTERVALO_SSD) {
+            self.atualizar_ssd();
+        }
 
         let agora = Instant::now();
         let agora_ts = agora_unix();
@@ -1183,7 +1419,251 @@ impl Controlador {
         }
     }
 
+    // ---------- Ventilador, limite de carga e limpeza ----------
+
+    fn limite_carga(&mut self, valor: i32, idioma: Idioma) {
+        let limite = valor.clamp(80, 100) as u8;
+        let sucesso = t(
+            idioma,
+            &format!("Limite de carga: {limite} %"),
+            &format!("Charge limit: {limite} %"),
+        );
+        let proxy = self.enlace.proxy();
+        let fut = async move {
+            let p = proxy.ok_or_else(|| mensagem_helper_ausente(idioma))?;
+            p.set_charge_limit(limite)
+                .await
+                .map_err(|e| friendly_error(&e))
+        };
+        self.disparar(Acao::ChargeLimit, fut, sucesso);
+    }
+
+    fn limpeza_poeira(&mut self, segundos: u32, idioma: Idioma) {
+        let segundos = segundos.clamp(1, FAN_DUST_MAX_SECS);
+        let sucesso = t(
+            idioma,
+            "Limpeza de poeira iniciada",
+            "Dust cleaning started",
+        );
+        let proxy = self.enlace.proxy();
+        let fut = async move {
+            let p = proxy.ok_or_else(|| mensagem_helper_ausente(idioma))?;
+            p.start_fan_dust_cleaning(segundos)
+                .await
+                .map_err(|e| friendly_error(&e))
+        };
+        self.disparar(Acao::FanClean, fut, sucesso);
+    }
+
+    // ---------- Hardware Scan ----------
+
+    fn carregar_diagnosticos(&self) {
+        let tx = self.interno_tx.clone();
+        tokio::spawn(async move {
+            let mapa = diagnostics::ultimos().await;
+            let _ = tx.send(Interno::DiagCarregados(mapa));
+        });
+    }
+
+    /// Roda um teste em tarefa própria. O progresso volta pelo canal interno.
+    fn iniciar_diagnostico(&mut self, kind: DiagnosticKind) {
+        let chave = kind.as_str().to_owned();
+        if self.diag_rodando.contains_key(&chave) {
+            return;
+        }
+        let cancelar = Arc::new(AtomicBool::new(false));
+        self.diag_cancelar
+            .insert(chave.clone(), Arc::clone(&cancelar));
+        self.diag_rodando.insert(chave.clone(), (0, String::new()));
+        self.enviar_diag();
+        let tx = self.interno_tx.clone();
+        let tx_progresso = self.interno_tx.clone();
+        let chave_progresso = chave.clone();
+        tokio::spawn(async move {
+            let resultado = diagnostics::run(
+                kind,
+                move |percent: u8, mensagem: &str| {
+                    let _ = tx_progresso.send(Interno::DiagProgresso {
+                        chave: chave_progresso.clone(),
+                        percent,
+                        mensagem: mensagem.to_owned(),
+                    });
+                },
+                cancelar,
+            )
+            .await;
+            let _ = tx.send(Interno::DiagFim {
+                chave,
+                resultado: resultado.map_err(|e| e.to_string()),
+            });
+        });
+    }
+
+    // ---------- SSD ----------
+
+    fn atualizar_ssd(&mut self) {
+        self.ssd_lido = Some(Instant::now());
+        if self.ssd_em_curso {
+            return;
+        }
+        let Some(proxy) = self.enlace.proxy() else {
+            self.ssd_aviso = mensagem_helper_ausente(self.idioma());
+            self.enviar_ssd();
+            return;
+        };
+        self.ssd_em_curso = true;
+        let tx = self.interno_tx.clone();
+        tokio::spawn(async move {
+            let resultado = match proxy.ssd_health().await {
+                Ok(json) => serde_json::from_str::<SsdHealth>(&json).map_err(|e| e.to_string()),
+                Err(e) => Err(friendly_error(&e)),
+            };
+            let _ = tx.send(Interno::Ssd(resultado));
+        });
+    }
+
+    /// Leitura do SMART: grava uma linha por dia no histórico, dispara os alertas e atualiza a tela.
+    fn tratar_ssd(&mut self, resultado: Result<SsdHealth, String>) {
+        self.ssd_em_curso = false;
+        match resultado {
+            Ok(saude) => {
+                self.ssd_aviso.clear();
+                let dia = history::day_of(saude.taken as i64);
+                if self.ultimo_dia_ssd != Some(dia) {
+                    let mut ok = false;
+                    let guarda = self.historico.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(hist) = guarda.as_ref() {
+                        ok = true;
+                        for dev in saude.devices.iter().filter(|d| d.error.is_none()) {
+                            if let Err(e) = hist.record_ssd(dev, dia) {
+                                tracing::warn!(erro = %e, "falha ao gravar a saúde do SSD");
+                                ok = false;
+                            }
+                        }
+                    }
+                    drop(guarda);
+                    if ok {
+                        self.ultimo_dia_ssd = Some(dia);
+                    }
+                }
+                let idioma = self.idioma();
+                for alerta in self.alertas.evaluate_ssd(&saude.devices) {
+                    let (titulo, corpo) = texto_alerta(&alerta, idioma);
+                    crate::notify::enviar(titulo, corpo);
+                }
+                self.ssd = Some(saude);
+            }
+            Err(msg) => self.ssd_aviso = msg,
+        }
+        self.enviar_ssd();
+    }
+
+    fn enviar_ssd(&self) {
+        let mut tendencia = Vec::new();
+        if let Some(dev) = self
+            .ssd
+            .as_ref()
+            .and_then(|saude| saude.devices.iter().find(|d| d.error.is_none()))
+        {
+            let dia = history::day_of(agora_unix());
+            let guarda = self.historico.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(hist) = guarda.as_ref() {
+                tendencia = hist
+                    .ssd_trend(&dev.device, dia - DIAS_TENDENCIA_SSD, dia)
+                    .unwrap_or_default();
+            }
+        }
+        self.enviar(MsgUi::Ssd(Box::new(SsdVivo {
+            saude: self.ssd.clone(),
+            aviso: self.ssd_aviso.clone(),
+            tendencia,
+            idioma: self.idioma(),
+        })));
+    }
+
+    // ---------- Áudio ----------
+
+    /// Marca a configuração como alterada e agenda a aplicação (com atraso opcional).
+    fn audio_mudou(&mut self, atraso: Duration) {
+        self.marcar_salvar();
+        self.agendar_audio(atraso);
+    }
+
+    /// Aplica a configuração de áudio num worker. Só a aplicação mais recente roda.
+    fn agendar_audio(&mut self, atraso: Duration) {
+        let geracao = self.audio.geracao.fetch_add(1, AtomOrd::SeqCst) + 1;
+        self.audio_aplicando = true;
+        self.enviar_audio();
+        let motor = Arc::clone(&self.audio);
+        let tx = self.interno_tx.clone();
+        let cfg = self.cfg.audio.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(atraso).await;
+            if motor.geracao.load(AtomOrd::SeqCst) != geracao {
+                return;
+            }
+            let motor_worker = Arc::clone(&motor);
+            let resultado = tokio::task::spawn_blocking(move || {
+                if motor_worker.encerrando.load(AtomOrd::SeqCst)
+                    || motor_worker.geracao.load(AtomOrd::SeqCst) != geracao
+                {
+                    return None;
+                }
+                let mut eng = motor_worker
+                    .engine
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                Some(match eng.apply(&cfg) {
+                    Ok(status) => {
+                        let erro = status.last_error.clone();
+                        (Some(status), erro)
+                    }
+                    Err(e) => (Some(eng.status()), Some(e.to_string())),
+                })
+            })
+            .await;
+            let (status, erro) = match resultado {
+                Ok(Some(par)) => par,
+                Ok(None) => return,
+                Err(e) => (None, Some(e.to_string())),
+            };
+            let _ = tx.send(Interno::Audio { status, erro });
+        });
+    }
+
+    /// Lê só o estado do motor (sem aplicar nada), para a tela Áudio.
+    fn atualizar_status_audio(&mut self) {
+        let motor = Arc::clone(&self.audio);
+        let tx = self.interno_tx.clone();
+        tokio::spawn(async move {
+            let status = tokio::task::spawn_blocking(move || {
+                let mut eng = motor.engine.lock().unwrap_or_else(|e| e.into_inner());
+                eng.status()
+            })
+            .await
+            .ok();
+            let erro = status.as_ref().and_then(|s| s.last_error.clone());
+            let _ = tx.send(Interno::Audio { status, erro });
+        });
+    }
+
     // ---------- Envio para a UI ----------
+
+    fn enviar_diag(&self) {
+        self.enviar(MsgUi::Diag(Box::new(DiagVivo {
+            resultados: self.diag_resultados.clone(),
+            rodando: self.diag_rodando.clone(),
+        })));
+    }
+
+    fn enviar_audio(&self) {
+        self.enviar(MsgUi::Audio(Box::new(AudioVivo {
+            config: self.cfg.audio.clone(),
+            status: self.audio_status.clone(),
+            erro: self.audio_erro.clone(),
+            aplicando: self.audio_aplicando,
+        })));
+    }
 
     fn enviar(&self, msg: MsgUi) {
         (self.saida)(msg);
@@ -1331,6 +1811,26 @@ fn texto_alerta(alerta: &Alert, idioma: Idioma) -> (String, String) {
             &format!("A bateria chegou a {c} ciclos de carga."),
             &format!("The battery reached {c} charge cycles."),
         ),
+        Alert::SsdWear(p) => t(
+            idioma,
+            &format!("SSD com {p} % de desgaste."),
+            &format!("SSD at {p} % wear."),
+        ),
+        Alert::SsdSpareLow(p) => t(
+            idioma,
+            &format!("Reserva do SSD em {p} %, abaixo do limite."),
+            &format!("SSD spare at {p} %, below the threshold."),
+        ),
+        Alert::SsdMediaErrors(n) => t(
+            idioma,
+            &format!("SSD com {n} erros de mídia."),
+            &format!("SSD with {n} media errors."),
+        ),
+        Alert::SsdCriticalWarning => t(
+            idioma,
+            "SSD com aviso crítico. Verifique o disco.",
+            "SSD critical warning. Check the disk.",
+        ),
     };
     (titulo, corpo)
 }
@@ -1380,6 +1880,20 @@ fn nova_id(prefixo: &str) -> String {
             .map(|d| d.as_millis())
             .unwrap_or(0)
     )
+}
+
+/// Predefinição de saída pelo nome usado na UI.
+fn preset_de(nome: &str) -> Option<OutputPreset> {
+    Some(match nome {
+        "off" => OutputPreset::Off,
+        "dynamic" => OutputPreset::Dynamic,
+        "movie" => OutputPreset::Movie,
+        "music" => OutputPreset::Music,
+        "voice" => OutputPreset::Voice,
+        "laptop" => OutputPreset::LaptopSpeakers,
+        "custom" => OutputPreset::Custom,
+        _ => return None,
+    })
 }
 
 /// Caminho do executável no PATH, se existir.

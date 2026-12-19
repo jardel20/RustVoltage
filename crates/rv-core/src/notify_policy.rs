@@ -3,8 +3,9 @@
 //! Cada alerta tem histerese: dispara uma vez ao cruzar o limite e só volta a disparar
 //! depois de "desarmar" (bateria: subir 5 pontos acima do limite; temperatura: cair 5 °C
 //! abaixo do limite; carregador e ciclos: a condição deixar de valer).
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
+use rv_dbus::SsdDevice;
 use serde::{Deserialize, Serialize};
 
 use crate::battery::{BatteryInfo, ChargeStatus};
@@ -30,9 +31,38 @@ pub struct NotifyConfig {
 pub enum Alert {
     BatteryLow(u8),
     BatteryFull,
-    TempHigh { label: String, celsius: f32 },
-    WeakCharger { watts: f32 },
+    TempHigh {
+        label: String,
+        celsius: f32,
+    },
+    WeakCharger {
+        watts: f32,
+    },
     HighCycles(u32),
+    /// SSD com desgaste igual ou acima de [`SSD_DESGASTE_ALERTA`] (%).
+    SsdWear(u8),
+    /// Reserva de blocos do SSD abaixo do limite do fabricante (%).
+    SsdSpareLow(u8),
+    /// Número total de erros de mídia; avisa quando o número sobe.
+    SsdMediaErrors(u64),
+    /// Aviso crítico do NVMe (bits diferentes de zero).
+    SsdCriticalWarning,
+}
+
+/// Desgaste (%) a partir do qual o SSD é sinalizado.
+pub const SSD_DESGASTE_ALERTA: u32 = 80;
+/// Histerese do desgaste: só rearma abaixo deste valor.
+const SSD_DESGASTE_REARME: u32 = 75;
+/// Pontos acima do limite da reserva para rearmar o alerta.
+const SSD_RESERVA_HISTERESE: u32 = 5;
+
+/// Estado de alertas de um dispositivo SSD entre avaliações.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct SsdFlags {
+    desgaste: bool,
+    reserva: bool,
+    erros_vistos: u64,
+    critico: bool,
 }
 
 impl Default for NotifyConfig {
@@ -57,6 +87,7 @@ pub struct AlertTracker {
     temperaturas_disparadas: HashSet<String>,
     carregador_fraco_disparado: bool,
     ciclos_disparados: bool,
+    ssd: HashMap<String, SsdFlags>,
 }
 
 impl AlertTracker {
@@ -94,6 +125,44 @@ impl AlertTracker {
             self.carregador_fraco_disparado = false;
         }
 
+        out
+    }
+
+    /// Avalia a saúde dos SSDs (leitura SMART do helper). Cada alerta dispara uma vez e só
+    /// rearma com histerese; erros de mídia avisam quando a contagem sobe.
+    pub fn evaluate_ssd(&mut self, dispositivos: &[SsdDevice]) -> Vec<Alert> {
+        let mut out = Vec::new();
+        for d in dispositivos.iter().filter(|d| d.error.is_none()) {
+            let f = self.ssd.entry(d.device.clone()).or_default();
+            if let Some(p) = d.percentage_used {
+                if p >= SSD_DESGASTE_ALERTA && !f.desgaste {
+                    f.desgaste = true;
+                    out.push(Alert::SsdWear(p.min(255) as u8));
+                } else if p < SSD_DESGASTE_REARME {
+                    f.desgaste = false;
+                }
+            }
+            if let (Some(spare), Some(limite)) = (d.available_spare, d.available_spare_threshold) {
+                if spare < limite && !f.reserva {
+                    f.reserva = true;
+                    out.push(Alert::SsdSpareLow(spare.min(255) as u8));
+                } else if spare >= limite + SSD_RESERVA_HISTERESE {
+                    f.reserva = false;
+                }
+            }
+            if let Some(n) = d.media_errors.filter(|n| *n > f.erros_vistos) {
+                out.push(Alert::SsdMediaErrors(n));
+                f.erros_vistos = n;
+            }
+            if let Some(c) = d.critical_warning {
+                if c != 0 && !f.critico {
+                    f.critico = true;
+                    out.push(Alert::SsdCriticalWarning);
+                } else if c == 0 {
+                    f.critico = false;
+                }
+            }
+        }
         out
     }
 
@@ -184,6 +253,69 @@ pub(crate) fn sensores_de_alerta(sensors: &[Sensor]) -> Vec<Sensor> {
 mod tests {
     use super::*;
     use crate::battery::ChargeStatus;
+
+    fn ssd(
+        pct: Option<u32>,
+        spare: Option<u32>,
+        media: Option<u64>,
+        critico: Option<u32>,
+    ) -> SsdDevice {
+        SsdDevice {
+            device: "/dev/nvme0".into(),
+            percentage_used: pct,
+            available_spare: spare,
+            available_spare_threshold: Some(10),
+            media_errors: media,
+            critical_warning: critico,
+            ..SsdDevice::default()
+        }
+    }
+
+    #[test]
+    fn ssd_alertas_com_antirrepeticao() {
+        let mut t = AlertTracker::new();
+        assert_eq!(
+            t.evaluate_ssd(&[ssd(Some(81), Some(100), Some(0), Some(0))]),
+            vec![Alert::SsdWear(81)]
+        );
+        assert!(
+            t.evaluate_ssd(&[ssd(Some(82), Some(100), Some(0), Some(0))])
+                .is_empty()
+        );
+        // Cai para 78: ainda armado (histerese em 75).
+        assert!(
+            t.evaluate_ssd(&[ssd(Some(78), Some(100), Some(0), Some(0))])
+                .is_empty()
+        );
+        assert_eq!(
+            t.evaluate_ssd(&[ssd(Some(70), Some(5), Some(0), Some(0))]),
+            vec![Alert::SsdSpareLow(5)]
+        );
+        // Erros de mídia só avisam quando a contagem sobe.
+        assert_eq!(
+            t.evaluate_ssd(&[ssd(Some(70), Some(100), Some(3), Some(0))]),
+            vec![Alert::SsdMediaErrors(3)]
+        );
+        assert!(
+            t.evaluate_ssd(&[ssd(Some(70), Some(100), Some(3), Some(0))])
+                .is_empty()
+        );
+        assert_eq!(
+            t.evaluate_ssd(&[ssd(Some(70), Some(100), Some(3), Some(4))]),
+            vec![Alert::SsdCriticalWarning]
+        );
+    }
+
+    #[test]
+    fn ssd_com_erro_nao_gera_alerta() {
+        let mut t = AlertTracker::new();
+        let com_erro = SsdDevice {
+            error: Some("smartctl ausente".into()),
+            percentage_used: Some(99),
+            ..SsdDevice::default()
+        };
+        assert!(t.evaluate_ssd(&[com_erro]).is_empty());
+    }
 
     #[test]
     fn pico_com_pacote_e_nucleos_gera_um_alerta() {

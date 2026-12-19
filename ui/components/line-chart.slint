@@ -82,6 +82,8 @@ export component LineChart inherits Rectangle {
                     height: parent.height;
                     viewbox-width: 1000;
                     viewbox-height: 1000;
+                    // Estica o 1000 × 1000 até a área do gráfico (sem manter a proporção).
+                    fit: fill;
                     commands: root.series.area-commands;
                     fill: @linear-gradient(180deg, root.tint.transparentize(0.72) 0%, root.tint.transparentize(1) 100%);
                 }
@@ -90,6 +92,8 @@ export component LineChart inherits Rectangle {
                     height: parent.height;
                     viewbox-width: 1000;
                     viewbox-height: 1000;
+                    // Estica o 1000 × 1000 até a área do gráfico (sem manter a proporção).
+                    fit: fill;
                     commands: root.series.line-commands;
                     stroke: root.tint;
                     stroke-width: 2px;

@@ -84,7 +84,7 @@ msgstr "Regras automáticas"
 
 #: ui
 msgid "Backlight is not available on this machine."
-msgstr "Backlight indisponível nesta máquina."
+msgstr "Luz do teclado indisponível nesta máquina."
 
 #: ui
 msgid "Balance between battery life and performance. Recommended for everyday use."
@@ -484,11 +484,11 @@ msgstr "Teclado e entrada"
 
 #: ui
 msgid "Keyboard backlight"
-msgstr "Backlight do teclado"
+msgstr "Luz do teclado"
 
 #: ui
 msgid "Keyboard backlight is not available on this machine."
-msgstr "Backlight do teclado indisponível nesta máquina."
+msgstr "Luz do teclado indisponível nesta máquina."
 
 #: ui
 msgid "Keyboard, camera, screen and charging."
@@ -1009,3 +1009,443 @@ msgstr "Fraco"
 #: ui
 msgid "The power this port delivers is below what the notebook needs. Use the original charger."
 msgstr "A potência desta porta está abaixo do que o notebook precisa. Use o carregador original."
+
+#: ui
+msgid "Click or press a key to change color · Esc leaves"
+msgstr "Clique ou pressione uma tecla para trocar a cor · Esc sai"
+
+#: ui
+msgid "Audio"
+msgstr "Áudio"
+
+#: ui
+msgid "Diagnostics"
+msgstr "Diagnóstico"
+
+#: ui
+msgid "SSD health"
+msgstr "Saúde do SSD"
+
+#: ui
+msgid "Speaker enhancement and microphone processing, through PipeWire."
+msgstr "Aprimoramento da saída e processamento do microfone, pelo PipeWire."
+
+#: ui
+msgid "Speakers and headphones"
+msgstr "Alto-falantes e fones"
+
+#: ui
+msgid "Equalization and enhancement applied to the output. Turned off, the sound goes out untouched."
+msgstr "Equalização e realce aplicados à saída. Desligado, o som sai sem processamento."
+
+#: ui
+msgid "Audio enhancement"
+msgstr "Aprimoramento de áudio"
+
+#: ui
+msgid "Turns the output processing on or off."
+msgstr "Liga ou desliga o processamento da saída."
+
+#: ui
+msgid "Preset"
+msgstr "Predefinição"
+
+#: ui
+msgid "Dynamic"
+msgstr "Dinâmico"
+
+#: ui
+msgid "Movie"
+msgstr "Filme"
+
+#: ui
+msgid "Music"
+msgstr "Música"
+
+#: ui
+msgid "Voice/Podcast"
+msgstr "Voz/Podcast"
+
+#: ui
+msgid "Notebook speakers"
+msgstr "Alto-falantes do notebook"
+
+#: ui
+msgid "Custom"
+msgstr "Personalizado"
+
+#: ui
+msgid "Equalizer (10 bands)"
+msgstr "Equalizador (10 bandas)"
+
+#: ui
+msgid "Moving a band switches to Custom. Each change restarts the output node, which cuts the sound briefly."
+msgstr "Mover uma banda muda para Personalizado. Cada alteração reinicia o nó de saída, o que corta o som por um instante."
+
+#: ui
+msgid "Microphone"
+msgstr "Microfone"
+
+#: ui
+msgid "Noise suppression and conference modes."
+msgstr "Supressão de ruído e modos de conferência."
+
+#: ui
+msgid "Noise suppression"
+msgstr "Supressão de ruído"
+
+#: ui
+msgid "Removes background noise. It only turns on or off: this PipeWire version has no levels."
+msgstr "Remove ruído de fundo. Só liga ou desliga: esta versão do PipeWire não tem níveis."
+
+#: ui
+msgid "Conference mode"
+msgstr "Modo de conferência"
+
+#: ui
+msgid "Normal"
+msgstr "Normal"
+
+#: ui
+msgid "Only my voice"
+msgstr "Só a minha voz"
+
+#: ui
+msgid "Several voices/room"
+msgstr "Várias vozes/sala"
+
+#: ui
+msgid "Custom options, set from the conference modes above."
+msgstr "Opções personalizadas, definidas pelos modos de conferência acima."
+
+#: ui
+msgid "Echo cancellation comes with the noise suppression and automatic gain. This plugin cannot turn it off alone, so it stays on while either of them is on."
+msgstr "O cancelamento de eco vem junto com a supressão de ruído e com o ganho automático. Este plugin não consegue desligá-lo sozinho, então ele fica ligado enquanto um dos dois estiver ligado."
+
+#: ui
+msgid "Engine status"
+msgstr "Estado do motor"
+
+#: ui
+msgid "Processes started by RustVoltage. Apply runs in the background, never on the interface thread."
+msgstr "Processos iniciados pelo RustVoltage. A aplicação roda em segundo plano, nunca na thread da interface."
+
+#: ui
+msgid "PipeWire"
+msgstr "PipeWire"
+
+#: ui
+msgid "Running"
+msgstr "Em execução"
+
+#: ui
+msgid "Not responding"
+msgstr "Não responde"
+
+#: ui
+msgid "Output"
+msgstr "Saída"
+
+#: ui
+msgid "Stopped"
+msgstr "Parado"
+
+#: ui
+msgid "Applying"
+msgstr "Aplicando"
+
+#: ui
+msgid "Yes"
+msgstr "Sim"
+
+#: ui
+msgid "No"
+msgstr "Não"
+
+#: ui
+msgid "Limitations"
+msgstr "Limitações"
+
+#: ui
+msgid "Behavior of the processing chain on this system."
+msgstr "Comportamento da cadeia de processamento neste sistema."
+
+#: ui
+msgid "• Each change to the equalizer restarts the output node, with a short audio cut."
+msgstr "• Cada alteração no equalizador reinicia o nó de saída, com um pequeno corte de som."
+
+#: ui
+msgid "• Noise suppression has no levels: it is on or off."
+msgstr "• A supressão de ruído não tem níveis: fica ligada ou desligada."
+
+#: ui
+msgid "• Echo cancellation cannot be turned off on its own with PipeWire 1.6."
+msgstr "• O cancelamento de eco não pode ser desligado sozinho com o PipeWire 1.6."
+
+#: ui
+msgid "Charge limit"
+msgstr "Limite de carga"
+
+#: ui
+msgid "Stops charging at the chosen level. 100 means no limit."
+msgstr "Para de carregar no nível escolhido. 100 significa sem limite."
+
+#: ui
+msgid "Stop charging at"
+msgstr "Parar a carga em"
+
+#: ui
+msgid "No limit"
+msgstr "Sem limite"
+
+#: ui
+msgid "This model's firmware already stops charging at about 80%, so limits below 80% are not possible. Between 80% and 99%, RustVoltage switches the charge mode to hold the level."
+msgstr "O firmware deste modelo já para a carga em cerca de 80%, por isso limites abaixo de 80% não são possíveis. Entre 80% e 99%, o RustVoltage alterna o modo de carga para manter o nível."
+
+#: ui
+msgid "Charge limit needs the charge mode control, which this machine does not have."
+msgstr "O limite de carga precisa do controle de modo de carga, que esta máquina não tem."
+
+#: ui
+msgid "Choose the fan profile. Dust cleaning runs at full speed for a while and then returns to the previous mode."
+msgstr "Escolha o perfil do ventilador. A limpeza de poeira roda em rotação máxima por um tempo e depois volta ao modo anterior."
+
+#: ui
+msgid "Mode"
+msgstr "Modo"
+
+#: ui
+msgid "Super silent"
+msgstr "Super silencioso"
+
+#: ui
+msgid "Efficient cooling"
+msgstr "Dissipação eficiente"
+
+#: ui
+msgid "Dust cleaning in progress. The fan returns to the previous mode by itself."
+msgstr "Limpeza de poeira em andamento. O ventilador volta ao modo anterior sozinho."
+
+#: ui
+msgid "The current fan mode cannot be read on this machine."
+msgstr "O modo atual do ventilador não pode ser lido nesta máquina."
+
+#: ui
+msgid "Dust cleaning"
+msgstr "Limpeza de poeira"
+
+#: ui
+msgid "Start"
+msgstr "Iniciar"
+
+#: ui
+msgid "Temporary action: it is not saved as a preference. The fan stays at full speed for the chosen time, then returns to the mode above."
+msgstr "Ação temporária: não é salva como preferência. O ventilador fica em rotação máxima pelo tempo escolhido e depois volta ao modo acima."
+
+#: ui
+msgid "Startup"
+msgstr "Inicialização"
+
+#: ui
+msgid "Firmware option. Changes are written to the machine's firmware."
+msgstr "Opção do firmware. As alterações são gravadas no firmware da máquina."
+
+#: ui
+msgid "Flip to Boot"
+msgstr "Flip to Boot"
+
+#: ui
+msgid "Starts the notebook when the lid is opened."
+msgstr "Liga o notebook ao abrir a tampa."
+
+#: ui
+msgid "Disk (SMART)"
+msgstr "Disco (SMART)"
+
+#: ui
+msgid "CPU stress"
+msgstr "Estresse da CPU"
+
+#: ui
+msgid "Wireless network"
+msgstr "Rede sem fio"
+
+#: ui
+msgid "Firmware (fwupd)"
+msgstr "Firmware (fwupd)"
+
+#: ui
+msgid "Full scan"
+msgstr "Diagnóstico completo"
+
+#: ui
+msgid "OK"
+msgstr "OK"
+
+#: ui
+msgid "Warning"
+msgstr "Aviso"
+
+#: ui
+msgid "Failed"
+msgstr "Falhou"
+
+#: ui
+msgid "Skipped"
+msgstr "Ignorado"
+
+#: ui
+msgid "Cancelled"
+msgstr "Cancelado"
+
+#: ui
+msgid "Not run"
+msgstr "Não executado"
+
+#: ui
+msgid "Last run: {}"
+msgstr "Última execução: {}"
+
+#: ui
+msgid "Never run"
+msgstr "Nunca executado"
+
+#: ui
+msgid "Hide details"
+msgstr "Ocultar detalhes"
+
+#: ui
+msgid "Show details"
+msgstr "Mostrar detalhes"
+
+#: ui
+msgid "Running…"
+msgstr "Executando…"
+
+#: ui
+msgid "Run"
+msgstr "Executar"
+
+#: ui
+msgid "Space"
+msgstr "Espaço"
+
+#: ui
+msgid "Hardware scan"
+msgstr "Hardware Scan"
+
+#: ui
+msgid "Checks the hardware. Results stay on this computer."
+msgstr "Verifica o hardware. Os resultados ficam neste computador."
+
+#: ui
+msgid "Screen and keyboard tests"
+msgstr "Testes de tela e teclado"
+
+#: ui
+msgid "Interactive checks. They run on this window and need no helper."
+msgstr "Testes interativos. Rodam nesta janela e não precisam do helper."
+
+#: ui
+msgid "Screen pixels"
+msgstr "Pixels da tela"
+
+#: ui
+msgid "Full screen solid colors. Click or press a key to advance; Esc leaves."
+msgstr "Cores sólidas em tela cheia. Clique ou pressione uma tecla para avançar; Esc sai."
+
+#: ui
+msgid "Start pixel test"
+msgstr "Iniciar teste de pixels"
+
+#: ui
+msgid "Keyboard"
+msgstr "Teclado"
+
+#: ui
+msgid "Click the area below, then press keys. Keys light up as you press them."
+msgstr "Clique na área abaixo e pressione teclas. As teclas acendem conforme são pressionadas."
+
+#: ui
+msgid "wear"
+msgstr "desgaste"
+
+#: ui
+msgid "Spare available"
+msgstr "Reserva disponível"
+
+#: ui
+msgid "limit"
+msgstr "limite"
+
+#: ui
+msgid "Written"
+msgstr "Gravado"
+
+#: ui
+msgid "Read"
+msgstr "Lido"
+
+#: ui
+msgid "Powered on"
+msgstr "Ligado há"
+
+#: ui
+msgid "Power cycles"
+msgstr "Ciclos de energia"
+
+#: ui
+msgid "Unsafe shutdowns"
+msgstr "Desligamentos inseguros"
+
+#: ui
+msgid "Media errors"
+msgstr "Erros de mídia"
+
+#: ui
+msgid "SMART"
+msgstr "SMART"
+
+#: ui
+msgid "Failing"
+msgstr "Falhando"
+
+#: ui
+msgid "SMART data read by the helper. One record per day feeds the charts below."
+msgstr "Dados SMART lidos pelo helper. Um registro por dia alimenta os gráficos abaixo."
+
+#: ui
+msgid "SMART data unavailable"
+msgstr "Dados SMART indisponíveis"
+
+#: ui
+msgid "Read again"
+msgstr "Ler de novo"
+
+#: ui
+msgid "No disk data yet"
+msgstr "Ainda sem dados de disco"
+
+#: ui
+msgid "The helper has not returned any SSD yet."
+msgstr "O helper ainda não devolveu nenhum SSD."
+
+#: ui
+msgid "Wear over time"
+msgstr "Desgaste ao longo do tempo"
+
+#: ui
+msgid "Percentage used, one point per day."
+msgstr "Percentual usado, um ponto por dia."
+
+#: ui
+msgid "No history yet. Points appear after the first daily read."
+msgstr "Sem histórico ainda. Os pontos aparecem após a primeira leitura diária."
+
+#: ui
+msgid "Data written per day"
+msgstr "Dados gravados por dia"
+
+#: ui
+msgid "Difference between consecutive days, in GB."
+msgstr "Diferença entre dias consecutivos, em GB."

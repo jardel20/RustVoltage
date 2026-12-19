@@ -128,10 +128,23 @@ in
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
         SystemCallArchitectures = "native";
-        # Root é o dono dos arquivos sysfs de ideapad_acpi, cpufreq e intel_pstate, então
-        # não precisa de CAP_DAC_OVERRIDE nem de outras capacidades. Conjunto vazio.
-        CapabilityBoundingSet = "";
+        # Root é dono dos arquivos sysfs de ideapad_acpi, cpufreq e intel_pstate, então não
+        # precisa de CAP_DAC_OVERRIDE. Os dois capacidades abaixo são os mínimos para o
+        # Hardware Scan:
+        # - CAP_SYS_ADMIN: o kernel exige para comandos NVMe de administração (log SMART e
+        #   autoteste) via ioctl, ver `nvme_cmd_allowed` em drivers/nvme/host/ioctl.c.
+        # - CAP_SYS_RAWIO: SG_IO, usado pelo smartctl em discos SATA.
+        # A leitura bruta do disco (O_DIRECT, só leitura) não precisa de capacidade.
+        CapabilityBoundingSet = [
+          "CAP_SYS_ADMIN"
+          "CAP_SYS_RAWIO"
+        ];
         AmbientCapabilities = "";
+        # smartctl e a leitura bruta precisam enxergar /dev (nós dos discos e NVMe).
+        PrivateDevices = false;
+        # O teste de memória tenta `mlock` de até o teto configurado (512 MiB por padrão).
+        # Dar o limite de memória travada ao serviço é menos privilégio que CAP_IPC_LOCK.
+        LimitMEMLOCK = "1G";
         ProtectKernelModules = true;
         ProtectKernelLogs = true;
         ProtectControlGroups = true;

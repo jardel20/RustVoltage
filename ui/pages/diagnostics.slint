@@ -1,0 +1,272 @@
+// Tela Diagnóstico (Hardware Scan): um cartão por teste, testes interativos de tela e teclado.
+import { Theme } from "../theme.slint";
+import { AppState, DiagStatusVm, DiagCardVm, DiagDetailVm, ToastKind } from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { Button } from "../components/button.slint";
+import { ProgressBar } from "../components/bar.slint";
+import { PageHeader } from "../components/page-header.slint";
+
+// Cartão de um teste: status, resumo, detalhes expansíveis, progresso e botões.
+component DiagCard inherits Card {
+    in property <DiagCardVm> dados;
+    horizontal-stretch: 1;
+    property <bool> detalhes-abertos: false;
+    property <string> titulo: dados.kind == "memory" ? @tr("Memory")
+        : dados.kind == "disk" ? @tr("Disk (SMART)")
+        : dados.kind == "battery" ? @tr("Battery")
+        : dados.kind == "cpu" ? @tr("CPU stress")
+        : dados.kind == "thermal" ? @tr("Temperature")
+        : dados.kind == "wireless" ? @tr("Wireless network")
+        : dados.kind == "firmware" ? @tr("Firmware (fwupd)")
+        : @tr("Full scan");
+    property <string> estado-texto: dados.status == DiagStatusVm.pass ? @tr("OK")
+        : dados.status == DiagStatusVm.warning ? @tr("Warning")
+        : dados.status == DiagStatusVm.fail ? @tr("Failed")
+        : dados.status == DiagStatusVm.skipped ? @tr("Skipped")
+        : dados.status == DiagStatusVm.cancelled ? @tr("Cancelled")
+        : @tr("Not run");
+    property <color> estado-cor: dados.status == DiagStatusVm.pass ? Theme.success
+        : dados.status == DiagStatusVm.warning ? Theme.warning
+        : dados.status == DiagStatusVm.fail ? Theme.danger
+        : Theme.text-secondary;
+
+    title: root.titulo;
+    subtitle: dados.last-run != "" ? @tr("Last run: {}", dados.last-run) : @tr("Never run");
+    has-icon: true;
+    icon: dados.kind == "memory" ? @image-url("../icons/phosphor/memory.svg")
+        : dados.kind == "disk" ? @image-url("../icons/phosphor/hard-drive.svg")
+        : dados.kind == "battery" ? @image-url("../icons/phosphor/battery-full.svg")
+        : dados.kind == "cpu" ? @image-url("../icons/phosphor/cpu.svg")
+        : dados.kind == "thermal" ? @image-url("../icons/phosphor/thermometer.svg")
+        : dados.kind == "wireless" ? @image-url("../icons/phosphor/wifi-high.svg")
+        : dados.kind == "firmware" ? @image-url("../icons/phosphor/plug.svg")
+        : @image-url("../icons/phosphor/stethoscope.svg");
+
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.estado-texto;
+            color: root.estado-cor;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        if dados.running : Text {
+            text: dados.percent + " %";
+            color: Theme.text-secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+    if dados.summary != "" : Text {
+        text: dados.summary;
+        color: Theme.text-secondary;
+        font-size: Theme.font-small;
+        wrap: word-wrap;
+    }
+    if dados.running : VerticalLayout {
+        spacing: 6px;
+        ProgressBar { value: dados.percent; tint: Theme.accent; }
+        if dados.progress != "" : Text {
+            text: dados.progress;
+            color: Theme.text-secondary;
+            font-size: Theme.font-caption;
+            overflow: elide;
+        }
+    }
+    if dados.details.length > 0 && !dados.running : Text {
+        text: root.detalhes-abertos ? @tr("Hide details") : @tr("Show details");
+        color: Theme.accent;
+        font-size: Theme.font-small;
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.detalhes-abertos = !root.detalhes-abertos; }
+        }
+    }
+    if root.detalhes-abertos && !dados.running : VerticalLayout {
+        spacing: 4px;
+        for linha in dados.details : HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: linha.label;
+                color: Theme.text-secondary;
+                font-size: Theme.font-small;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Text {
+                text: linha.value;
+                color: linha.status == DiagStatusVm.fail ? Theme.danger
+                    : linha.status == DiagStatusVm.warning ? Theme.warning
+                    : Theme.text;
+                font-size: Theme.font-small;
+                horizontal-alignment: right;
+                wrap: word-wrap;
+                horizontal-stretch: 2;
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button {
+            text: dados.running ? @tr("Running…") : @tr("Run");
+            primary: !dados.running;
+            busy: dados.running;
+            is-enabled: !dados.running;
+            clicked => { AppState.diag-run(dados.kind); }
+        }
+        if dados.running : Button {
+            text: @tr("Cancel");
+            clicked => { AppState.diag-cancel(dados.kind); }
+        }
+    }
+}
+
+component TeclaCap inherits Rectangle {
+    in property <string> rotulo;
+    in property <string> legenda;
+    in property <string> pressionadas;
+    in property <length> largura: 36px;
+
+    property <bool> acesa: root.pressionadas.replace-all("|" + root.rotulo + "|", "").character-count != root.pressionadas.character-count;
+    width: root.largura;
+    height: 36px;
+    border-radius: Theme.radius-s;
+    border-width: 1px;
+    border-color: root.acesa ? Theme.accent : Theme.border-strong;
+    background: root.acesa ? Theme.accent : Theme.surface-sunken;
+    animate background { duration: Theme.anim-fast; }
+    Text {
+        text: root.legenda != "" ? root.legenda : root.rotulo;
+        color: root.acesa ? Theme.text-on-accent : Theme.text;
+        font-size: Theme.font-small;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Teclado simplificado: as teclas pressionadas acendem e ficam acesas até "Limpar".
+component TecladoTeste inherits Rectangle {
+    in-out property <string> pressionadas: "";
+
+    height: 230px;
+    background: transparent;
+
+    fs := FocusScope {
+        key-pressed(evento) => {
+            let tecla = evento.text.to-lowercase();
+            if (tecla.character-count == 1) {
+                if (root.pressionadas.replace-all("|" + tecla + "|", "").character-count == root.pressionadas.character-count) {
+                    root.pressionadas = root.pressionadas + "|" + tecla + "|";
+                }
+            }
+            return accept;
+        }
+    }
+    VerticalLayout {
+        spacing: 6px;
+        alignment: center;
+        HorizontalLayout { alignment: center; spacing: 5px;
+            for tecla in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"] : TeclaCap { rotulo: tecla; pressionadas: root.pressionadas; }
+        }
+        HorizontalLayout { alignment: center; spacing: 5px;
+            for tecla in ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"] : TeclaCap { rotulo: tecla; pressionadas: root.pressionadas; }
+        }
+        HorizontalLayout { alignment: center; spacing: 5px;
+            for tecla in ["a", "s", "d", "f", "g", "h", "j", "k", "l"] : TeclaCap { rotulo: tecla; pressionadas: root.pressionadas; }
+        }
+        HorizontalLayout { alignment: center; spacing: 5px;
+            for tecla in ["z", "x", "c", "v", "b", "n", "m"] : TeclaCap { rotulo: tecla; pressionadas: root.pressionadas; }
+        }
+        HorizontalLayout { alignment: center; spacing: 5px;
+            TeclaCap { rotulo: " "; legenda: @tr("Space"); largura: 240px; pressionadas: root.pressionadas; }
+        }
+    }
+    // Clique na área dá o foco ao teclado (sem foco automático: o Flickable rolaria até aqui).
+    TouchArea {
+        clicked => { fs.focus(); }
+    }
+}
+
+export component DiagnosticsPage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("Hardware scan");
+                subtitle: @tr("Checks the hardware. Results stay on this computer.");
+            }
+
+            // Duas colunas: os oito testes (o "Completo" por último) em quatro linhas.
+            for r in [0, 1, 2, 3] : linha := HorizontalLayout {
+                spacing: 20px;
+                DiagCard { dados: AppState.diag[r * 2]; width: (linha.width - 20px) / 2; }
+                DiagCard { dados: AppState.diag[r * 2 + 1]; width: (linha.width - 20px) / 2; }
+            }
+
+            Card {
+                title: @tr("Screen and keyboard tests");
+                subtitle: @tr("Interactive checks. They run on this window and need no helper.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/monitor.svg");
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        spacing: 8px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: @tr("Screen pixels");
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: @tr("Full screen solid colors. Click or press a key to advance; Esc leaves.");
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-small;
+                            wrap: word-wrap;
+                        }
+                        Button {
+                            text: @tr("Start pixel test");
+                            icon: @image-url("../icons/phosphor/monitor.svg");
+                            clicked => {
+                                AppState.pixel-test-on = true;
+                                AppState.pixel-test-changed(true);
+                            }
+                        }
+                    }
+                }
+                Text {
+                    text: @tr("Keyboard");
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                }
+                Text {
+                    text: @tr("Click the area below, then press keys. Keys light up as you press them.");
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+                TecladoTeste { }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}
