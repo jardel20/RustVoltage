@@ -7,7 +7,7 @@ use rv_core::caps::Capabilities as CapsCore;
 use rv_core::config::{Config, ThemeMode};
 use rv_core::power::PowerProfile as PerfilCore;
 use rv_core::thermal::CPU_PACKAGE_LABEL;
-use rv_core::usbc::ChargerVerdict;
+use rv_core::usbc::{ChargerMode as ModoUsbc, ChargerVerdict};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::controller::Visibilidade;
@@ -15,9 +15,10 @@ use crate::convert::{self, Idioma, SerieTexto, minutos_viagem};
 use crate::model::{Acao, EstadoAcao, EstadoHelper, HistoricoVivo, Janela, MsgUi, Tipo, Vivo};
 use crate::{
     ActionStates, ActionStatus, AppState, AppWindow, BatteryVm, Capabilities, ChargeState,
-    ChargerVm, DevicesVm, HelperState, HelperVm, HistoryVm, PowerProfile, PowerVm, RuleAction,
-    RuleActionVm, RuleCondition, RuleConditionVm, RuleVm, SensorVm, SeriesVm, SettingsVm, SystemVm,
-    Theme, ThemeMode as UiTema, ToastKind, TravelVm, UserProfileVm,
+    ChargerLevel, ChargerMode, ChargerVm, DevicesVm, HelperState, HelperVm, HistoryVm,
+    PowerProfile, PowerVm, RuleAction, RuleActionVm, RuleCondition, RuleConditionVm, RuleVm,
+    SensorVm, SeriesVm, SettingsVm, SystemVm, Theme, ThemeMode as UiTema, ToastKind, TravelVm,
+    UserProfileVm,
 };
 
 /// Recursos compartilhados com a thread da UI (fechar para a bandeja, visibilidade).
@@ -143,6 +144,15 @@ fn aplicar_config(ui: &AppWindow, cfg: &Config, idioma: Idioma, ctx: &Contexto) 
     ui.global::<AppState>().set_settings(ajustes);
 }
 
+/// Potência com uma casa decimal e o separador do idioma (vírgula em pt-BR).
+fn watts_texto(w: f32, idioma: Idioma) -> String {
+    let texto = format!("{w:.1}");
+    match idioma {
+        Idioma::PtBr => texto.replace('.', ","),
+        Idioma::En => texto,
+    }
+}
+
 fn aplicar_vivo(ui: &AppWindow, v: &Vivo) {
     let app = ui.global::<AppState>();
     let caps = &v.caps;
@@ -196,30 +206,32 @@ fn aplicar_vivo(ui: &AppWindow, v: &Vivo) {
         },
     });
 
-    let portas_online: Vec<&rv_core::usbc::UsbcPort> =
-        v.snapshot.usbc.iter().filter(|p| p.online).collect();
-    let conectado = !portas_online.is_empty() || bateria.is_some_and(|b| b.ac_online);
-    let potencia = portas_online
-        .iter()
-        .map(|p| p.power_w)
-        .fold(0.0_f32, f32::max);
-    let porta = v
-        .snapshot
-        .usbc
-        .iter()
-        .position(|p| p.online)
-        .map(|i| format!("USB-C {i}"))
-        .unwrap_or_default();
+    let carregador = &v.snapshot.charger;
     app.set_charger(ChargerVm {
-        connected: conectado,
-        negotiated_w: potencia,
-        max_w: 0.0,
-        // Só `Weak` e `Ok` trazem potência informada; `Unknown` (UCSI sem tensão/corrente)
-        // não pode virar "0 W" nem "Carregamento adequado".
-        weak: v.veredito == ChargerVerdict::Weak,
-        adequate: v.veredito == ChargerVerdict::Ok,
-        power_known: matches!(v.veredito, ChargerVerdict::Weak | ChargerVerdict::Ok),
-        port: SharedString::from(porta),
+        connected: carregador.connected,
+        port: SharedString::from(carregador.port.clone().unwrap_or_default()),
+        mode: match carregador.mode {
+            ModoUsbc::UsbPd => ChargerMode::UsbPd,
+            ModoUsbc::Usb3A => ChargerMode::Usb3a,
+            ModoUsbc::Usb15A => ChargerMode::Usb15a,
+            ModoUsbc::UsbDefault => ChargerMode::UsbDefault,
+            ModoUsbc::Unknown => ChargerMode::Unknown,
+        },
+        level: match carregador.verdict {
+            ChargerVerdict::None => ChargerLevel::None,
+            ChargerVerdict::Weak => ChargerLevel::Weak,
+            ChargerVerdict::Ok => ChargerLevel::Ok,
+            ChargerVerdict::Unknown => ChargerLevel::Unknown,
+        },
+        charging: carregador.charging_power_w.is_some(),
+        conservation: carregador.conservation,
+        charge_text: SharedString::from(
+            carregador
+                .charging_power_w
+                .map(|w| watts_texto(w, v.idioma))
+                .unwrap_or_default(),
+        ),
+        battery_text: SharedString::from(watts_texto(carregador.battery_power_w, v.idioma)),
     });
 
     let snap = &v.snapshot;
@@ -350,7 +362,7 @@ fn caps_vm(c: &CapsCore, wifi: bool) -> Capabilities {
         kbd_backlight: c.kbd_backlight,
         brightness: c.display_backlight.is_some(),
         mic_mute_led: c.micmute_led,
-        charger_ucsi: c.usbc_ports > 0,
+        charger_ucsi: c.usbc_ports > 0 || c.typec_ports > 0,
         wifi,
     }
 }

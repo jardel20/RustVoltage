@@ -24,12 +24,14 @@ export component EmptyState inherits Rectangle {
                 height: 56px;
                 border-radius: 28px;
                 background: root.tint.transparentize(Theme.dark ? 0.8 : 0.86);
-                VerticalLayout { alignment: center; Image {
+                Image {
                     width: 26px;
                     height: 26px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                     source: root.icon;
                     colorize: root.tint;
-                } }
+                }
             }
         }
         Text {

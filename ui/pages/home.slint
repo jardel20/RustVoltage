@@ -1,6 +1,6 @@
 // Tela Início: bateria, perfil, temperatura, potência, carregador, atalhos e perfis do usuário.
 import { Theme } from "../theme.slint";
-import { AppState, HelperState, PowerProfile, ChargeState, ToastKind } from "../contract.slint";
+import { AppState, HelperState, PowerProfile, ChargeState, ToastKind, ChargerMode, ChargerLevel } from "../contract.slint";
 import { Card } from "../components/card.slint";
 import { ArcGauge } from "../components/arc-gauge.slint";
 import { SegmentedControl } from "../components/segmented-control.slint";
@@ -98,55 +98,92 @@ export component HomePage inherits Rectangle {
                         StatTile {
                             icon: @image-url("../icons/phosphor/gauge.svg");
                             label: @tr("Power now");
-                            value: "\{round(AppState.battery.power-w * 10) / 10} W";
+                            // Sem carga nem descarga não há fluxo de bateria: mostra 0 W.
+                            value: "\{round((AppState.battery.state == ChargeState.discharging || AppState.battery.state == ChargeState.charging ? AppState.battery.power-w : 0) * 10) / 10} W";
                             tint: Theme.accent;
                             // Sem descarga e sem fluxo: é o consumo/fluxo da bateria, não a entrada do carregador.
                             hint: AppState.battery.state == ChargeState.discharging ? @tr("System consumption")
-                                : (AppState.battery.power-w < 0.05 ? @tr("No battery flow") : @tr("Charger input"));
+                                : (AppState.battery.state == ChargeState.charging ? @tr("Charger input")
+                                : @tr("No battery flow"));
                         }
                     }
                 }
             }
 
-            // Carregador USB-C.
+            // Carregador: tomada, porta, modo e carga. Fora da tomada, mostra o consumo da bateria.
             if AppState.caps.charger-ucsi : Card {
-                title: @tr("USB-C charger");
+                title: @tr("Charger");
                 has-icon: true;
                 icon: @image-url("../icons/phosphor/plug-charging.svg");
                 HorizontalLayout {
                     spacing: 24px;
                     alignment: start;
-                    StatTile {
-                        label: @tr("Negotiated power");
-                        // Sem potência informada (veredito Unknown) não há "0 W" nem máximo: mostra traço e explica.
-                        value: !AppState.charger.connected ? @tr("Disconnected")
-                            : (AppState.charger.power-known ? "\{round(AppState.charger.negotiated-w)} W" : "—");
-                        is-dim: !AppState.charger.connected || !AppState.charger.power-known;
-                        icon: @image-url("../icons/phosphor/plug.svg");
-                        hint: !AppState.charger.connected ? ""
-                            : (!AppState.charger.power-known ? @tr("Power not reported by the firmware")
-                            : (AppState.charger.max-w > 0 ? @tr("{} · maximum {} W", AppState.charger.port, round(AppState.charger.max-w))
-                            : AppState.charger.port));
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: AppState.charger.connected ? @tr("Connected") : @tr("Disconnected");
+                            color: Theme.text;
+                            font-size: Theme.font-subtitle;
+                            font-weight: 600;
+                        }
+                        if AppState.charger.connected && AppState.charger.port != "" : Text {
+                            text: AppState.charger.port;
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-small;
+                        }
+                        if AppState.charger.connected && AppState.charger.mode != ChargerMode.unknown : Text {
+                            text: AppState.charger.mode == ChargerMode.usb-pd ? @tr("USB Power Delivery")
+                                : (AppState.charger.mode == ChargerMode.usb-3a ? @tr("USB-C 3 A")
+                                : (AppState.charger.mode == ChargerMode.usb-1-5a ? @tr("USB-C 1.5 A")
+                                : @tr("USB standard")));
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-small;
+                        }
+                        if AppState.charger.connected : Text {
+                            text: AppState.charger.charging ? @tr("Charging at {} W", AppState.charger.charge-text)
+                                : (AppState.charger.conservation ? @tr("Not charging: conservation mode") : @tr("Not charging"));
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-small;
+                            wrap: word-wrap;
+                        }
+                        if !AppState.charger.connected : Text {
+                            text: @tr("On battery");
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-small;
+                        }
+                        if !AppState.charger.connected : Text {
+                            text: @tr("Using {} W", AppState.charger.battery-text);
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-small;
+                        }
                     }
                     VerticalLayout {
                         alignment: center;
                         spacing: 8px;
-                        horizontal-stretch: 1;
-                        if AppState.charger.weak : Banner {
-                            kind: ToastKind.warning;
-                            icon: @image-url("../icons/phosphor/warning.svg");
-                            title: @tr("Weak charger");
-                            message: @tr("The negotiated power is below what this notebook needs. Use the original 65 W charger.");
-                        }
-                        if AppState.charger.adequate : Badge {
-                            text: @tr("Charging is adequate");
+                        if AppState.charger.level == ChargerLevel.ok : Badge {
+                            text: @tr("Adequate");
                             tint: Theme.success;
                         }
-                        if AppState.charger.connected && !AppState.charger.weak && !AppState.charger.adequate : Badge {
-                            text: @tr("Unknown");
+                        if AppState.charger.level == ChargerLevel.weak : Badge {
+                            text: @tr("Weak");
+                            tint: Theme.warning;
+                        }
+                        if AppState.charger.level == ChargerLevel.unknown : Badge {
+                            text: @tr("Connected");
+                            tint: Theme.text-secondary;
+                        }
+                        if AppState.charger.level == ChargerLevel.none : Badge {
+                            text: @tr("On battery");
                             tint: Theme.text-secondary;
                         }
                     }
+                }
+                if AppState.charger.level == ChargerLevel.weak : Banner {
+                    kind: ToastKind.warning;
+                    icon: @image-url("../icons/phosphor/warning.svg");
+                    title: @tr("Weak charger");
+                    message: @tr("The power this port delivers is below what the notebook needs. Use the original charger.");
                 }
             }
 

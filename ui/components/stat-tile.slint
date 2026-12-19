@@ -21,7 +21,7 @@ export component StatTile inherits Rectangle {
 
         HorizontalLayout {
             spacing: 8px;
-            VerticalLayout { alignment: center; Image {
+            if root.icon.width > 0 : VerticalLayout { alignment: center; Image {
                 width: 16px;
                 height: 16px;
                 source: root.icon;

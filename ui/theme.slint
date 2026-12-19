@@ -1,11 +1,11 @@
 // Tokens de design do RustVoltage. Todo componente lê cores e medidas daqui.
-// `Theme.mode` é definido pelo Rust (preferência salva) e segue o sistema por padrão.
+// `Theme.mode` é definido pelo Rust (preferência salva). O padrão é claro, também no Slint, para não piscar escuro.
 import { Palette } from "std-widgets.slint";
 
 export enum ThemeMode { system, light, dark }
 
 export global Theme {
-    in-out property <ThemeMode> mode: ThemeMode.system;
+    in-out property <ThemeMode> mode: ThemeMode.light;
     out property <bool> dark: mode == ThemeMode.dark || (mode == ThemeMode.system && Palette.color-scheme == ColorScheme.dark);
 
     // Superfícies

@@ -543,9 +543,9 @@ impl Controlador {
             snap.power_profile = Some(perfil);
         }
         let limiar = self.cfg.notifications.weak_charger_below_w;
-        snap.verdict = usbc::verdict(&snap.usbc, limiar);
+        snap.charger = usbc::summarize(&self.raiz, snap.battery.as_ref(), &snap.usbc, limiar);
+        snap.verdict = snap.charger.verdict;
         let dispositivos = ler_dispositivos(&self.raiz);
-        let veredito = snap.verdict;
 
         let vivo = Vivo {
             caps: self.caps_montado(),
@@ -556,7 +556,7 @@ impl Controlador {
             dispositivos,
             sistema: self.sistema.clone(),
             acoes: self.acoes.clone(),
-            veredito,
+            idioma,
             wifi: self.wifi,
         };
         self.ultimo = Some(vivo.clone());
@@ -639,8 +639,7 @@ impl Controlador {
 
     async fn avaliar_regras(&mut self, snap: &Snapshot, idioma: Idioma) {
         let ctx = RuleContext {
-            ac_online: snap.battery.as_ref().is_some_and(|b| b.ac_online)
-                || snap.usbc.iter().any(|p| p.online),
+            ac_online: snap.charger.connected,
             battery_percent: snap.battery.as_ref().map(|b| b.percent),
             ssid: self.ssid.clone(),
             cpu_temp: thermal::cpu_package(&snap.sensors),
@@ -696,13 +695,13 @@ impl Controlador {
             agora,
             ATRASO_TEMPERATURA,
         );
+        // Potência só para a mensagem: 0 quando o carregador não informa (modo padrão ou 1,5 A).
         let potencia = snap
-            .usbc
-            .iter()
-            .filter(|p| p.online)
-            .map(|p| p.power_w)
-            .fold(0.0_f32, f32::max);
-        let verdict = usbc::verdict(&snap.usbc, cfg.weak_charger_below_w);
+            .charger
+            .negotiated_w
+            .or(snap.charger.charging_power_w)
+            .unwrap_or(0.0);
+        let verdict = snap.charger.verdict;
         let alertas =
             self.alertas
                 .evaluate(&cfg, snap.battery.as_ref(), &sensores, verdict, potencia);
@@ -1317,10 +1316,15 @@ fn texto_alerta(alerta: &Alert, idioma: Idioma) -> (String, String) {
             &format!("{label} em {celsius:.0} °C, acima do limite."),
             &format!("{label} at {celsius:.0} °C, above the limit."),
         ),
-        Alert::WeakCharger { watts } => t(
+        Alert::WeakCharger { watts } if *watts > 0.0 => t(
             idioma,
-            &format!("Carregador fraco: {watts:.0} W negociados."),
-            &format!("Weak charger: {watts:.0} W negotiated."),
+            &format!("Carregador fraco: {watts:.0} W."),
+            &format!("Weak charger: {watts:.0} W."),
+        ),
+        Alert::WeakCharger { .. } => t(
+            idioma,
+            "Carregador fraco: a porta não entrega a potência necessária.",
+            "Weak charger: the port does not deliver the power needed.",
         ),
         Alert::HighCycles(c) => t(
             idioma,

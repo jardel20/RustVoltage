@@ -10,7 +10,7 @@ use crate::display::{self, Brightness};
 use crate::power::{self, CpuTuning, PowerProfile};
 use crate::sysfs::SysfsRoot;
 use crate::thermal::{self, Sensor};
-use crate::usbc::{self, ChargerVerdict, UsbcPort};
+use crate::usbc::{self, ChargerSummary, ChargerVerdict, UsbcPort};
 
 /// Limiar padrão de "carregador fraco" (W), o mesmo de `NotifyConfig::default`.
 const LIMIAR_CARREGADOR_FRACO_W: f32 = 45.0;
@@ -21,8 +21,10 @@ pub struct Snapshot {
     pub battery: Option<BatteryInfo>,
     pub sensors: Vec<Sensor>,
     pub usbc: Vec<UsbcPort>,
-    /// Veredito do carregador com o limiar padrão (45 W). Para outro limiar, use
-    /// [`usbc::verdict`] sobre `usbc`.
+    /// Resumo do carregador (tomada, porta, modo, carga) com o limiar padrão (45 W).
+    /// Para outro limiar, use [`usbc::summarize`].
+    pub charger: ChargerSummary,
+    /// Veredito de `charger` (atalho).
     pub verdict: ChargerVerdict,
     pub cpu: CpuTuning,
     pub display: Option<Brightness>,
@@ -46,8 +48,10 @@ pub fn read_snapshot(root: &SysfsRoot, caps: &Capabilities) -> Snapshot {
     } else {
         Vec::new()
     };
+    let charger = usbc::summarize(root, battery.as_ref(), &usbc, LIMIAR_CARREGADOR_FRACO_W);
     Snapshot {
-        verdict: usbc::verdict(&usbc, LIMIAR_CARREGADOR_FRACO_W),
+        verdict: charger.verdict,
+        charger,
         battery,
         sensors: thermal::read(root),
         usbc,

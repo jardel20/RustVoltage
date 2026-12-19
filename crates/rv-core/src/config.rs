@@ -13,9 +13,11 @@ use crate::{Error, Result};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeMode {
+    /// Padrão: claro, para não abrir escuro antes de carregar a preferência.
     #[default]
-    System,
     Light,
+    /// Segue o tema do sistema (escolha explícita do usuário).
+    System,
     Dark,
 }
 
@@ -40,7 +42,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            theme: ThemeMode::System,
+            theme: ThemeMode::Light,
             language: String::new(),
             advanced_mode: false,
             start_minimized_to_tray: false,
@@ -150,6 +152,12 @@ mod tests {
         save_to(&path, &cfg).unwrap();
         assert!(!path.with_extension("toml.tmp").exists());
         assert_eq!(load_from(&path), cfg);
+    }
+
+    #[test]
+    fn tema_padrao_e_claro() {
+        assert_eq!(Config::default().theme, ThemeMode::Light);
+        assert_eq!(ThemeMode::default(), ThemeMode::Light);
     }
 
     #[test]

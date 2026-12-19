@@ -195,10 +195,6 @@ msgid "Charging"
 msgstr "Carregando"
 
 #: ui
-msgid "Charging is adequate"
-msgstr "Carregamento adequado"
-
-#: ui
 msgid "Charging to 100% for a set time. {} left."
 msgstr "Carregando até 100% por prazo. Restam {}."
 
@@ -571,10 +567,6 @@ msgid "Needs the RustVoltage helper."
 msgstr "Precisa do helper do RustVoltage."
 
 #: ui
-msgid "Negotiated power"
-msgstr "Potência negociada"
-
-#: ui
 msgid "Neither power-profiles-daemon nor platform_profile responded on this machine."
 msgstr "Nem power-profiles-daemon nem platform_profile responderam nesta máquina."
 
@@ -697,10 +689,6 @@ msgstr "Energia"
 #: ui
 msgid "Power draw"
 msgstr "Potência"
-
-#: ui
-msgid "Power not reported by the firmware"
-msgstr "Potência não informada pelo firmware"
 
 #: ui
 msgid "Power now"
@@ -851,10 +839,6 @@ msgid "The close button keeps the app running in the tray."
 msgstr "O botão fechar mantém o app em execução na bandeja."
 
 #: ui
-msgid "The negotiated power is below what this notebook needs. Use the original 65 W charger."
-msgstr "A potência negociada está abaixo do ideal para este notebook. Use o carregador original de 65 W."
-
-#: ui
 msgid "Theme"
 msgstr "Tema"
 
@@ -909,10 +893,6 @@ msgstr "Desconhecido"
 #: ui
 msgid "Unknown state"
 msgstr "Estado desconhecido"
-
-#: ui
-msgid "USB-C charger"
-msgstr "Carregador USB-C"
 
 #: ui
 msgid "User"
@@ -979,5 +959,53 @@ msgid "{} samples in this period"
 msgstr "{} amostras no período"
 
 #: ui
-msgid "{} · maximum {} W"
-msgstr "{} · máximo {} W"
+msgid "Charger"
+msgstr "Carregador"
+
+#: ui
+msgid "Connected"
+msgstr "Conectado"
+
+#: ui
+msgid "USB Power Delivery"
+msgstr "USB Power Delivery"
+
+#: ui
+msgid "USB-C 3 A"
+msgstr "USB-C 3 A"
+
+#: ui
+msgid "USB-C 1.5 A"
+msgstr "USB-C 1,5 A"
+
+#: ui
+msgid "USB standard"
+msgstr "USB padrão"
+
+#: ui
+msgid "Charging at {} W"
+msgstr "Carregando a {} W"
+
+#: ui
+msgid "Not charging: conservation mode"
+msgstr "Sem carregar: modo conservação"
+
+#: ui
+msgid "Not charging"
+msgstr "Sem carregar"
+
+#: ui
+msgid "Using {} W"
+msgstr "Consumindo {} W"
+
+#: ui
+msgid "Adequate"
+msgstr "Adequado"
+
+#: ui
+msgid "Weak"
+msgstr "Fraco"
+
+#: ui
+msgid "The power this port delivers is below what the notebook needs. Use the original charger."
+msgstr "A potência desta porta está abaixo do que o notebook precisa. Use o carregador original."

@@ -23,17 +23,20 @@ export component ToggleRow inherits Rectangle {
         padding-bottom: Theme.spacing-s;
         spacing: Theme.spacing-m;
 
-        VerticalLayout { alignment: center; Rectangle {
+        // Ícone centralizado por posição (x/y), não por layout: layouts alinham o filho à esquerda.
+        if root.icon.width > 0 : VerticalLayout { alignment: center; Rectangle {
             width: 38px;
             height: 38px;
             border-radius: Theme.radius-s;
             background: root.unavailable != "" ? Theme.surface-pressed : Theme.accent-soft;
-            VerticalLayout { alignment: center; Image {
+            Image {
                 width: 20px;
                 height: 20px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
                 source: root.icon;
                 colorize: root.unavailable != "" ? Theme.text-disabled : Theme.accent;
-            } }
+            }
         } }
 
         VerticalLayout {

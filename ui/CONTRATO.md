@@ -33,7 +33,7 @@ ui.global::<Theme>().set_mode(ThemeMode::Dark);
 ### `Theme` (ui/theme.slint)
 | Propriedade | Quem escreve | Valores |
 |---|---|---|
-| `mode: ThemeMode` (in-out) | Rust | `ThemeMode.system` / `light` / `dark`. Segue `Palette.color-scheme` quando `system`. |
+| `mode: ThemeMode` (in-out) | Rust | `ThemeMode.light` / `dark` / `system`. Padrão `light` (também no valor inicial em Slint). `system` segue `Palette.color-scheme`. |
 | `dark` (out) | Slint | bool calculado a partir de `mode` e do sistema |
 
 Tokens de cor e medida (somente leitura) estão em `ui/theme.slint`.
@@ -108,7 +108,7 @@ Todos `bool`. `false` = a UI esconde ou desabilita (com explicação) o recurso.
 | `power-profiles-daemon` | PPD responde no D-Bus |
 | `epp`, `turbo`, `perf-cap` | ajustes avançados de CPU |
 | `fn-lock`, `camera`, `usb-charging`, `fan-mode`, `kbd-backlight`, `brightness`, `mic-mute-led` | dispositivos |
-| `charger-ucsi` | potência USB-C negociada disponível (tela Início) |
+| `charger-ucsi` | carregador disponível (tela Início): porta USB-C (UCSI ou Type-C) |
 | `wifi` | SSID disponível para regras |
 
 Perfis de energia são exibidos quando `platform-profile || power-profiles-daemon`.
@@ -144,15 +144,19 @@ Perfis de energia são exibidos quando `platform-profile || power-profiles-daemo
 | `minutes-left` | int | minutos restantes no prazo; `-1` se "até encher" ou inativo |
 
 ### `ChargerVm`
+Fonte: `rv_core::usbc::summarize` (tomada `Mains`, portas Type-C, UCSI só com valor > 0, bateria). Não há potência "negociada" inventada: a UI mostra só o que o kernel informa.
 | Campo | Tipo | Valores |
 |---|---|---|
-| `connected` | bool | |
-| `negotiated-w` | float | W negociados (0 se desconectado) |
-| `max-w` | float | maior potência oferecida (0 se desconhecido) |
-| `weak` | bool | `negotiated-w` abaixo de `settings.notify-weak-charger` |
-| `adequate` | bool | `true` só com veredito Ok (potência informada e acima do limiar). Mostra o selo "Carregamento adequado" |
-| `power-known` | bool | `false` quando a porta está online sem tensão/corrente (veredito Unknown, comum no UCSI deste firmware). A UI mostra traço, sem "0 W" nem máximo, e o selo "Desconhecido" |
-| `port` | string | ex.: `"USB-C 0"` |
+| `connected` | bool | tomada conectada (`Mains` online) |
+| `port` | string | porta que fornece energia, numerada a partir de 1 (ex.: `"USB-C 1"`); `""` se nenhuma |
+| `mode` | `ChargerMode` | `unknown` / `usb-pd` / `usb-3a` / `usb-1-5a` / `usb-default` (`power_operation_mode` da porta) |
+| `level` | `ChargerLevel` | `none` (fora da tomada) / `weak` / `ok` / `unknown`. Selo: Adequado, Fraco, Conectado, Na bateria |
+| `charging` | bool | bateria em `Charging` |
+| `conservation` | bool | `charge_types` = `Long_Life` ou `conservation_mode` = 1 |
+| `charge-text` | string | potência entrando na bateria formatada no idioma (ex.: `"23,4"`); `""` sem carga |
+| `battery-text` | string | consumo da bateria formatado (ex.: `"6,5"`) |
+
+Regras do veredito: `none` sem tomada; com UCSI > 0 pela potência (limiar `settings.notify-weak-charger`); `ok` com PD ou 3,0 A; `weak` com 1,5 A ou modo padrão; sem modo, `weak` só com carga observada abaixo do limiar, senão `unknown`.
 
 ### `PowerVm`
 | Campo | Tipo | Valores |
@@ -232,7 +236,7 @@ Enum `RuleAction`: `none`, `set-profile`, `set-setting`, `apply-profile`, `notif
 ### `SettingsVm`
 | Campo | Tipo | Valores |
 |---|---|---|
-| `theme` | string | `"system"` / `"light"` / `"dark"` (o Rust aplica em `Theme.mode`) |
+| `theme` | string | `"light"` (padrão) / `"dark"` / `"system"` (o Rust aplica em `Theme.mode`) |
 | `language` | string | `"system"` / `"pt-BR"` / `"en"`. Com `"system"`, o **Rust** resolve: `LANG` começando com `pt` → `"pt-BR"`, senão `"en"`. A UI não lê o locale do sistema. |
 | `advanced` | bool | mostra ajustes avançados de CPU |
 | `start-minimized`, `close-to-tray` | bool | comportamento de janela/bandeja |
@@ -267,6 +271,7 @@ Enum `RuleAction`: `none`, `set-profile`, `set-setting`, `apply-profile`, `notif
 - `ToastKind`: `info`, `success`, `warning`, `error`.
 - `RuleCondition`, `RuleAction`: ver acima.
 - `ThemeMode` (theme.slint): `system`, `light`, `dark`.
+- `ChargerMode`: `unknown`, `usb-pd`, `usb-3a`, `usb-1-5a`, `usb-default`. `ChargerLevel`: `none`, `weak`, `ok`, `unknown`.
 
 ## Toast e banners
 - **Toast**: o Rust preenche `toast-message` e `toast-kind` e **incrementa** `toast-serial` a cada mensagem. A UI mostra por ~4 s; mensagem nova substitui a atual. Toque para fechar.
@@ -292,9 +297,13 @@ Enum `RuleAction`: `none`, `set-profile`, `set-setting`, `apply-profile`, `notif
 ## Demo e captura (crates/rv-app/src/demo.rs, shot.rs)
 A demo com dados falsos roda com `rustvoltage --demo`. O app real aceita as variáveis de captura abaixo (`RV_DEMO_PAGE`, `RV_DEMO_THEME`, `RV_DEMO_LANG`, `RV_DEMO_SHOT`). Variáveis só da demo:
 - `RV_DEMO_PAGE`: `home` (padrão), `battery`, `power`, `devices`, `history`, `rules`, `system`, `settings`.
-- `RV_DEMO_THEME`: `system` (padrão), `light`, `dark`.
+- `RV_DEMO_THEME`: `light` (padrão, igual ao app), `system`, `dark`.
 - `RV_DEMO_LANG`: `pt-BR` (padrão) ou `en`. Troca ao vivo pela tela Configurações (chama `select_bundled_translation`).
 - `RV_DEMO_STATE=degraded`: helper ausente (banner), capacidades desligadas, regras vazias, carregador fraco, modo viagem com 125 min, bateria descarregando (192 min) e um toast de aviso.
+- `RV_DEMO_STATE=carregando`: na tomada, carregando a 23,4 W (USB PD).
+- `RV_DEMO_STATE=bateria`: fora da tomada, consumindo 6,5 W da bateria.
+- Sem `RV_DEMO_STATE`: na tomada, sem carregar (conservação), USB PD.
+- `RV_DEMO_ADVANCED=1`: liga o modo avançado (tela Energia com EPP, turbo e teto de desempenho).
 - `RV_DEMO_SHOT=caminho.png`: salva um PNG da janela (snapshot, não a tela inteira) após ~1,5 s e encerra.
 
 ## Alterações de UI na integração

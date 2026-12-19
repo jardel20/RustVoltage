@@ -29,10 +29,13 @@ pub struct Capabilities {
     pub cpu_epp: Vec<String>,
     pub intel_pstate: bool,
     pub usbc_ports: usize,
+    /// Portas Type-C (`/sys/class/typec/portN`), com ou sem UCSI.
+    pub typec_ports: usize,
     pub tlp_active: bool,
 }
 
 const POWER_SUPPLY: &str = "/sys/class/power_supply";
+const TYPEC: &str = "/sys/class/typec";
 const LEDS: &str = "/sys/class/leds";
 const BACKLIGHT: &str = "/sys/class/backlight";
 const PLATFORM_PROFILE_CHOICES: &str = "/sys/firmware/acpi/platform_profile_choices";
@@ -100,6 +103,14 @@ pub fn probe(root: &SysfsRoot) -> Capabilities {
     caps.usbc_ports = root
         .dirs_matching(POWER_SUPPLY, "ucsi-source-psy-", "")
         .len();
+    caps.typec_ports = root
+        .list_dir(TYPEC)
+        .iter()
+        .filter(|n| {
+            n.strip_prefix("port")
+                .is_some_and(|r| r.parse::<u32>().is_ok())
+        })
+        .count();
 
     // TLP: heurística barata — o TLP mantém seu estado em /run/tlp enquanto ativo.
     caps.tlp_active = root.exists("/run/tlp");

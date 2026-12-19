@@ -8,7 +8,6 @@ use rv_core::profiles::UserProfile;
 use rv_core::rules::Rule;
 use rv_core::snapshot::Snapshot;
 use rv_core::system_info::SystemInfo;
-use rv_core::usbc::ChargerVerdict;
 
 use crate::convert::{Idioma, SerieTexto};
 
@@ -125,7 +124,8 @@ pub struct Vivo {
     pub dispositivos: DispositivosVivo,
     pub sistema: SystemInfo,
     pub acoes: Vec<EstadoAcao>,
-    pub veredito: ChargerVerdict,
+    /// Idioma da interface, para formatar números (vírgula em pt-BR).
+    pub idioma: crate::convert::Idioma,
     /// NetworkManager respondeu (Wi-Fi disponível para regras).
     pub wifi: bool,
 }

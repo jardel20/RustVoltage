@@ -39,7 +39,7 @@ export struct Capabilities {
     kbd-backlight: bool,
     brightness: bool,
     mic-mute-led: bool,
-    charger-ucsi: bool,             // UCSI/USB-C fornece potência negociada
+    charger-ucsi: bool,             // carregador visível: porta USB-C (UCSI ou Type-C)
     wifi: bool,                     // SSID disponível para regras
 }
 
@@ -85,15 +85,23 @@ export struct SensorVm {
     valid: bool,                    // false = sensor sem leitura (mostra "indisponível")
 }
 
-// Carregador USB-C.
+// Modo de energia anunciado pela porta USB-C (`ChargerVm.mode`).
+export enum ChargerMode { unknown, usb-pd, usb-3a, usb-1-5a, usb-default }
+
+// Veredito do carregador (`ChargerVm.level`). `none` = tomada desconectada.
+export enum ChargerLevel { none, weak, ok, unknown }
+
+// Carregador: tomada, porta, modo e carga. Os textos com número (potência) vêm
+// formatados pelo Rust no idioma da interface (vírgula em pt-BR).
 export struct ChargerVm {
-    connected: bool,
-    negotiated-w: float,            // W negociados (0 quando desconectado)
-    max-w: float,                   // maior potência oferecida pelo carregador (0 se desconhecido)
-    weak: bool,                     // true quando negociado < limiar de carregador fraco
-    adequate: bool,                 // true só com veredito Ok (potência informada e acima do limiar)
-    power-known: bool,              // false quando o firmware não informa tensão/corrente (veredito Unknown)
-    port: string,                   // ex.: "USB-C 0"
+    connected: bool,               // tomada conectada
+    port: string,                  // ex.: "USB-C 1"; "" quando não há porta fornecendo energia
+    mode: ChargerMode,
+    level: ChargerLevel,
+    charging: bool,                // bateria carregando
+    conservation: bool,            // conservação ativa (Long_Life)
+    charge-text: string,           // potência entrando na bateria, ex.: "23,4"; "" sem carga
+    battery-text: string,          // consumo da bateria, ex.: "6,5"
 }
 
 // Perfil de energia e ajustes de CPU.

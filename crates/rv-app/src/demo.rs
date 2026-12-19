@@ -204,14 +204,16 @@ fn configurar_demo(ui: &AppWindow, lang: &str) {
         },
     });
 
+    // Padrão da demo: na tomada, PD, sem carregar (conservação), como na máquina de referência.
     app.set_charger(ChargerVm {
         connected: true,
-        negotiated_w: 65.0,
-        max_w: 65.0,
-        weak: false,
-        adequate: true,
-        power_known: true,
-        port: texto("USB-C 0"),
+        port: texto("USB-C 1"),
+        mode: ChargerMode::UsbPd,
+        level: ChargerLevel::Ok,
+        charging: false,
+        conservation: true,
+        charge_text: SharedString::default(),
+        battery_text: texto("6,5"),
     });
 
     app.set_power(PowerVm {
@@ -305,9 +307,10 @@ fn configurar_demo(ui: &AppWindow, lang: &str) {
     app.set_profiles(ModelRc::from(perfis.clone()));
 
     app.set_settings(SettingsVm {
-        theme: texto("system"),
+        theme: texto("light"),
         language: texto(lang),
-        advanced: false,
+        // `RV_DEMO_ADVANCED=1` liga o modo avançado (EPP, turbo, teto), para capturas da tela Energia.
+        advanced: std::env::var("RV_DEMO_ADVANCED").as_deref() == Ok("1"),
         start_minimized: false,
         close_to_tray: true,
         refresh_visible_s: 3,
@@ -626,6 +629,48 @@ fn selecionar_idioma(valor: &str) {
     let _ = slint::select_bundled_translation(if pt { "pt_BR" } else { "" });
 }
 
+// Carregador e bateria da demo: `carregando`, `bateria` (fora da tomada) ou o padrão (na tomada,
+// sem carregar). `degraded` mantém o padrão e aplica o carregador fraco em `aplicar_estado_degradado`.
+fn aplicar_estado_carregador(ui: &AppWindow, estado: &str) {
+    let app = ui.global::<AppState>();
+    let mut carregador = app.get_charger();
+    let mut b = app.get_battery();
+    match estado {
+        "carregando" => {
+            carregador.connected = true;
+            carregador.port = texto("USB-C 1");
+            carregador.mode = ChargerMode::UsbPd;
+            carregador.level = ChargerLevel::Ok;
+            carregador.charging = true;
+            carregador.conservation = false;
+            carregador.charge_text = texto("23,4");
+            b.state = ChargeState::Charging;
+            b.power_w = 23.4;
+            b.minutes_remaining = 74;
+            b.conservation_on = false;
+            b.charge_mode = texto("Standard");
+        }
+        "bateria" => {
+            carregador.connected = false;
+            carregador.port = SharedString::default();
+            carregador.mode = ChargerMode::Unknown;
+            carregador.level = ChargerLevel::None;
+            carregador.charging = false;
+            carregador.conservation = false;
+            carregador.charge_text = SharedString::default();
+            b.state = ChargeState::Discharging;
+            b.power_w = 6.5;
+            b.minutes_remaining = 192;
+            b.conservation_on = false;
+            b.charge_mode = texto("Standard");
+        }
+        _ => return,
+    }
+    carregador.battery_text = texto("6,5");
+    app.set_charger(carregador);
+    app.set_battery(b);
+}
+
 // Estado degradado: helper ausente, capacidades faltando, lista vazia e avisos.
 fn aplicar_estado_degradado(ui: &AppWindow) {
     let app = ui.global::<AppState>();
@@ -644,8 +689,8 @@ fn aplicar_estado_degradado(ui: &AppWindow) {
     });
     app.set_rules(ModelRc::new(VecModel::<RuleVm>::default()));
     let mut carregador = app.get_charger();
-    carregador.weak = true;
-    carregador.negotiated_w = 27.0;
+    carregador.mode = ChargerMode::Usb15a;
+    carregador.level = ChargerLevel::Weak;
     app.set_charger(carregador);
     let mut b = app.get_battery();
     b.percent = 38;
@@ -686,11 +731,13 @@ pub fn executar(captura: Option<PathBuf>) -> anyhow::Result<()> {
     // A seleção precisa do contexto Slint, então vem depois de criar a janela.
     selecionar_idioma(&lang);
     configurar_demo(&ui, &lang);
-    if std::env::var("RV_DEMO_STATE").as_deref() == Ok("degraded") {
+    let estado = std::env::var("RV_DEMO_STATE").unwrap_or_default();
+    aplicar_estado_carregador(&ui, &estado);
+    if estado == "degraded" {
         aplicar_estado_degradado(&ui);
     }
 
-    let tema = sob.tema.clone().unwrap_or_else(|| "system".to_string());
+    let tema = sob.tema.clone().unwrap_or_else(|| "light".to_string());
     ui.global::<Theme>().set_mode(match tema.as_str() {
         "light" => ThemeMode::Light,
         "dark" => ThemeMode::Dark,

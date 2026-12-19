@@ -15,7 +15,7 @@ use rv_core::history::History;
 use rv_core::power::{PowerProfile, PowerProfiles};
 use rv_core::snapshot;
 use rv_core::sysfs::SysfsRoot;
-use rv_core::usbc::ChargerVerdict;
+use rv_core::usbc::{ChargerMode, ChargerSummary, ChargerVerdict};
 use rv_dbus::SettingKey;
 
 /// Tempo máximo de uma escrita (inclui a espera pela senha do polkit).
@@ -389,15 +389,15 @@ async fn status(json: bool) -> Result<(), String> {
 
     match &snap.battery {
         Some(b) => println!(
-            "Bateria: {:.0}% ({}), saúde {:.1}%, {:.1} W",
+            "Bateria: {:.0}% ({}), saúde {}%, {} W",
             b.percent,
             rotulo_bateria(b.status),
-            b.health_percent,
-            b.power_w
+            numero(b.health_percent),
+            numero(b.power_w)
         ),
         None => println!("Bateria: não encontrada"),
     }
-    println!("Carregador: {}", rotulo_carregador(snap.verdict));
+    imprimir_carregador(&snap.charger);
     println!(
         "Perfil de energia: {}",
         perfil.map(rotulo_perfil).unwrap_or("indisponível")
@@ -423,13 +423,48 @@ fn rotulo_bateria(estado: ChargeStatus) -> &'static str {
     }
 }
 
-/// Veredito do carregador USB-C. `Unknown` = porta online sem tensão/corrente informadas.
+/// Carregador: tomada, porta, modo, carga e veredito (ou consumo, fora da tomada).
+fn imprimir_carregador(c: &ChargerSummary) {
+    if !c.connected {
+        println!(
+            "Carregador: desconectado, na bateria (consumo {} W)",
+            numero(c.battery_power_w)
+        );
+        return;
+    }
+    let porta = c.port.as_deref().unwrap_or("porta não identificada");
+    println!("Carregador: conectado, {porta}, {}", rotulo_modo(c.mode));
+    match c.charging_power_w {
+        Some(w) => println!("Carga: carregando a {} W", numero(w)),
+        None if c.conservation => println!("Carga: sem carregar (modo conservação)"),
+        None => println!("Carga: sem carregar"),
+    }
+    println!("Avaliação: {}", rotulo_carregador(c.verdict));
+}
+
+/// Número com uma casa decimal e vírgula (pt-BR).
+fn numero(valor: f32) -> String {
+    format!("{valor:.1}").replace('.', ",")
+}
+
+/// Modo de energia anunciado pela porta USB-C.
+fn rotulo_modo(modo: ChargerMode) -> &'static str {
+    match modo {
+        ChargerMode::UsbPd => "USB Power Delivery",
+        ChargerMode::Usb3A => "USB-C 3 A",
+        ChargerMode::Usb15A => "USB-C 1,5 A",
+        ChargerMode::UsbDefault => "USB padrão",
+        ChargerMode::Unknown => "modo desconhecido",
+    }
+}
+
+/// Veredito do carregador. `Unknown` = conectado, sem informação suficiente para avaliar.
 fn rotulo_carregador(veredito: ChargerVerdict) -> &'static str {
     match veredito {
-        ChargerVerdict::None => "nenhum conectado",
+        ChargerVerdict::None => "nenhum (fora da tomada)",
         ChargerVerdict::Weak => "fraco",
         ChargerVerdict::Ok => "adequado",
-        ChargerVerdict::Unknown => "potência não informada pelo firmware",
+        ChargerVerdict::Unknown => "desconhecido",
     }
 }
 

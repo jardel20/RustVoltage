@@ -18,11 +18,11 @@ export component Chip inherits Rectangle {
     animate border-color { duration: Theme.anim-fast; }
 
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: root.icon.width > 0 ? 12px : 14px;
         padding-right: 14px;
         spacing: 8px;
         alignment: center;
-        VerticalLayout { alignment: center; Image {
+        if root.icon.width > 0 : VerticalLayout { alignment: center; Image {
             width: 16px;
             height: 16px;
             vertical-alignment: center;
