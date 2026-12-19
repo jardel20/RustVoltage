@@ -1,0 +1,57 @@
+// Botão com ícone opcional. Variantes: padrão (contorno), `primary` (destaque) e `danger`.
+import { Theme } from "../theme.slint";
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> is-enabled: true;
+    in property <bool> busy: false;
+    callback clicked();
+
+    property <color> ink: root.primary ? Theme.text-on-accent : (root.danger ? Theme.danger : Theme.text);
+
+    height: 36px;
+    min-width: row.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: 10px;
+    background: root.primary
+        ? (touch.pressed || touch.has-hover ? Theme.accent-hover : Theme.accent)
+        : (root.danger
+            ? (touch.pressed || touch.has-hover ? Theme.danger-soft : Theme.danger-soft)
+            : (touch.pressed ? Theme.surface-pressed : (touch.has-hover ? Theme.surface-hover : Theme.surface-elevated)));
+    border-width: root.primary ? 0px : 1px;
+    border-color: Theme.border-strong;
+    opacity: root.is-enabled ? 1 : 0.45;
+    animate background { duration: Theme.anim-fast; }
+
+    row := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        alignment: center;
+
+        if root.icon.width > 0 : VerticalLayout { alignment: center; Image {
+            width: 16px;
+            height: 16px;
+            vertical-alignment: center;
+            source: root.icon;
+            colorize: root.ink;
+        } }
+        if root.text != "" : Text {
+            text: root.text;
+            color: root.ink;
+            font-size: Theme.font-small;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.is-enabled && !root.busy;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=RustVoltage
+Name[pt_BR]=RustVoltage
+GenericName=Configurações do notebook
+GenericName[pt_BR]=Configurações do notebook
+Comment=Bateria, energia e dispositivos do notebook Lenovo
+Comment[pt_BR]=Bateria, energia e dispositivos do notebook Lenovo
+Exec=rustvoltage
+Icon=rustvoltage
+Terminal=false
+StartupNotify=true
+Categories=Settings;HardwareSettings;System;
+Keywords=lenovo;bateria;battery;conservação;conservation;energia;power;ventilador;fan;ideapad;
+Keywords[pt_BR]=lenovo;bateria;conservação;energia;ventilador;ideapad;perfil;carga;

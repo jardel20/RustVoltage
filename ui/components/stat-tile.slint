@@ -1,0 +1,54 @@
+// Bloco de indicador: rótulo com ícone, valor grande e dica opcional.
+import { Theme } from "../theme.slint";
+
+export component StatTile inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> value;
+    in property <string> hint;
+    in property <color> tint: Theme.accent;
+    in property <bool> is-dim: false;      // true = dado indisponível (mostra o valor atenuado)
+
+    min-width: 150px;
+    background: Theme.surface-sunken;
+    border-radius: Theme.radius-m;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: Theme.spacing-m;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout { alignment: center; Image {
+                width: 16px;
+                height: 16px;
+                source: root.icon;
+                colorize: root.tint;
+            } }
+            Text {
+                text: root.label;
+                color: Theme.text-secondary;
+                font-size: Theme.font-small;
+                font-weight: 500;
+                overflow: elide;
+            }
+        }
+
+        Text {
+            text: root.value;
+            color: root.is-dim ? Theme.text-disabled : Theme.text;
+            font-size: Theme.font-title;
+            font-weight: 700;
+            overflow: elide;
+        }
+
+        if root.hint != "" : Text {
+            text: root.hint;
+            color: Theme.text-secondary;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+    }
+}

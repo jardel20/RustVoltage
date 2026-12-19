@@ -1,0 +1,92 @@
+// Tela Sistema: informações de hardware, sistema e versões (somente leitura).
+import { Theme } from "../theme.slint";
+import { AppState, HelperState, ToastKind } from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { InfoRow } from "../components/info-row.slint";
+import { Button } from "../components/button.slint";
+import { Banner } from "../components/banner.slint";
+import { PageHeader } from "../components/page-header.slint";
+
+export component SystemPage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("System");
+                subtitle: @tr("Information about this machine and the app.");
+                Button {
+                    text: @tr("Copy information");
+                    icon: @image-url("../icons/phosphor/copy.svg");
+                    clicked => { AppState.copy-system-info(); }
+                }
+            }
+
+            if AppState.helper.state != HelperState.ok && AppState.helper.message != "" : Banner {
+                kind: ToastKind.warning;
+                icon: @image-url("../icons/phosphor/info.svg");
+                message: AppState.helper.message;
+            }
+
+            HorizontalLayout {
+                spacing: 20px;
+
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Hardware");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/laptop.svg");
+                    InfoRow { label: @tr("Model"); value: AppState.system.model; }
+                    InfoRow { label: @tr("BIOS version"); value: AppState.system.bios-version; }
+                    InfoRow { label: @tr("Processor"); value: AppState.system.cpu; }
+                    InfoRow { label: @tr("Memory"); value: AppState.system.memory; }
+                    for disk in AppState.system.disks : InfoRow { label: @tr("Disk"); value: disk; }
+                }
+
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Operating system");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/desktop-tower.svg");
+                    InfoRow { label: @tr("System"); value: AppState.system.os; }
+                    InfoRow { label: @tr("Kernel"); value: AppState.system.kernel; }
+                    InfoRow { label: @tr("Computer name"); value: AppState.system.hostname; }
+                }
+            }
+
+            Card {
+                title: @tr("Versions");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/info.svg");
+                HorizontalLayout {
+                    spacing: 20px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        InfoRow { label: @tr("RustVoltage"); value: AppState.system.app-version; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        InfoRow {
+                            label: @tr("Privileged helper");
+                            value: AppState.system.helper-version != "" ? AppState.system.helper-version : @tr("Did not respond");
+                            is-dim: AppState.system.helper-version == "";
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}

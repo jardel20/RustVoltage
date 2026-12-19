@@ -1,0 +1,91 @@
+// Janela principal do RustVoltage: barra lateral, área de páginas e avisos globais.
+import { Theme, ThemeMode } from "theme.slint";
+import {
+    AppState, Page, ChargeState, PowerProfile, HelperState, ToastKind, RuleCondition, RuleAction,
+    Capabilities, HelperVm, TravelVm, BatteryVm, SensorVm, ChargerVm, PowerVm, DevicesVm, SystemVm,
+    SeriesVm, HistoryVm, RuleConditionVm, RuleActionVm, RuleVm, UserProfileVm, SettingsVm,
+    ActionStatus, ActionStates
+} from "contract.slint";
+import { SideNav } from "components/side-nav.slint";
+import { Toast } from "components/toast.slint";
+import { Banner } from "components/banner.slint";
+import { HomePage } from "pages/home.slint";
+import { BatteryPage } from "pages/battery.slint";
+import { PowerPage } from "pages/power.slint";
+import { DevicesPage } from "pages/devices.slint";
+import { HistoryPage } from "pages/history.slint";
+import { RulesPage } from "pages/rules.slint";
+import { SystemPage } from "pages/system.slint";
+import { SettingsPage } from "pages/settings.slint";
+
+// Reexporta tudo o que o Rust precisa enxergar.
+export {
+    Theme, ThemeMode, AppState, Page, ChargeState, PowerProfile, HelperState, ToastKind, RuleCondition, RuleAction,
+    Capabilities, HelperVm, TravelVm, BatteryVm, SensorVm, ChargerVm, PowerVm, DevicesVm, SystemVm,
+    SeriesVm, HistoryVm, RuleConditionVm, RuleActionVm, RuleVm, UserProfileVm, SettingsVm,
+    ActionStatus, ActionStates
+}
+
+export component AppWindow inherits Window {
+    title: "RustVoltage";
+    preferred-width: 1180px;
+    preferred-height: 780px;
+    min-width: 920px;
+    min-height: 600px;
+    background: Theme.background;
+
+    in-out property <bool> nav-expanded: true;
+
+    HorizontalLayout {
+        SideNav {
+            expanded: root.nav-expanded;
+            current: AppState.current-page;
+            page-selected(page) => {
+                AppState.current-page = page;
+                AppState.page-selected(page);
+            }
+            toggle-requested => { root.nav-expanded = !root.nav-expanded; }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+
+            if AppState.helper.state != HelperState.ok : Rectangle {
+                VerticalLayout {
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-top: 20px;
+                    Banner {
+                        kind: AppState.helper.state == HelperState.outdated ? ToastKind.warning : ToastKind.error;
+                        title: AppState.helper.state == HelperState.outdated
+                            ? @tr("Helper is out of date")
+                            : @tr("Helper not installed");
+                        message: AppState.helper.message;
+                        action-text: @tr("Try again");
+                        action-clicked => { AppState.helper-retry(); }
+                    }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                if AppState.current-page == Page.home : HomePage { }
+                if AppState.current-page == Page.battery : BatteryPage { }
+                if AppState.current-page == Page.power : PowerPage { }
+                if AppState.current-page == Page.devices : DevicesPage { }
+                if AppState.current-page == Page.history : HistoryPage { }
+                if AppState.current-page == Page.rules : RulesPage { }
+                if AppState.current-page == Page.system : SystemPage { }
+                if AppState.current-page == Page.settings : SettingsPage { }
+            }
+        }
+    }
+
+    Toast {
+        x: (root.width - self.width) / 2 + (root.nav-expanded ? 0px : 0px);
+        y: root.height - self.height - 28px;
+        message: AppState.toast-message;
+        kind: AppState.toast-kind;
+        serial: AppState.toast-serial;
+    }
+}

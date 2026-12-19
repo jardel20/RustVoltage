@@ -1,0 +1,36 @@
+// Cabeçalho de tela: título, subtítulo opcional e área à direita (@children).
+import { Theme } from "../theme.slint";
+
+export component PageHeader inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+
+    height: 76px;
+
+    HorizontalLayout {
+        spacing: Theme.spacing-m;
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.font-display;
+                font-weight: 700;
+                overflow: elide;
+            }
+            if root.subtitle != "" : Text {
+                text: root.subtitle;
+                color: Theme.text-secondary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: Theme.spacing-s;
+            @children
+        }
+    }
+}

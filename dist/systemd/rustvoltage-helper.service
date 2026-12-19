@@ -1,0 +1,55 @@
+# Referência. O módulo NixOS (nix/module.nix) gera a unidade final, com @helper@
+# trocado pelo caminho do binário na store.
+[Unit]
+Description=RustVoltage: helper privilegiado (escritas em sysfs via D-Bus)
+After=dbus.service
+Wants=dbus.service
+
+[Service]
+Type=dbus
+BusName=org.rustvoltage.Helper
+ExecStart=@helper@
+User=root
+# Diretório de estado: o systemd cria /var/lib/rustvoltage e exporta $STATE_DIRECTORY.
+StateDirectory=rustvoltage
+StateDirectoryMode=0700
+
+# Sistema de arquivos. ProtectSystem=strict deixa tudo somente leitura, exceto /dev,
+# /proc e /sys (systemd.exec(5)). /sys continua gravável nesse modo, o que o helper
+# precisa para escrever nos atributos sysfs. ProtectKernelTunables NÃO é usado: ele
+# tornaria /sys somente leitura e quebraria as escritas. Os ReadWritePaths abaixo
+# documentam os subcaminhos usados; o "-" torna cada um opcional, porque nem toda
+# máquina tem todos. O helper só toca em uma lista fixa desses atributos
+# (rv-helper/src/sysfs.rs), e a lista de permissão é a barreira real.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=-/sys/bus/platform/drivers/ideapad_acpi
+ReadWritePaths=-/sys/devices/platform
+ReadWritePaths=-/sys/class/power_supply
+ReadWritePaths=-/sys/devices/system/cpu
+
+# Privilégios. O helper só fala com o D-Bus e com o polkit por socket Unix: sem rede,
+# sem carregar módulos, sem alterar relógio ou hostname, sem memória executável gravável.
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+# O helper roda como root e as escritas dependem de permissão de arquivo, não de
+# capacidade, então o conjunto é vazio. Se algum atributo do kernel exigir
+# CAP_SYS_ADMIN, ajuste aqui e documente o motivo.
+CapabilityBoundingSet=
+
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

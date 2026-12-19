@@ -1,0 +1,29 @@
+# Build
+target/
+result
+result-*
+
+# Ambiente local (direnv, variáveis)
+.direnv/
+.envrc
+.env
+.env.*
+*.local
+
+# Segredos e credenciais: nunca versionar
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.netrc
+*secret*
+*token*
+credentials*
+
+# Dados locais do app
+*.sqlite
+*.sqlite-*
+*.db

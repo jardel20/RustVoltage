@@ -1,0 +1,92 @@
+// Textos derivados de enums e valores numéricos. Ficam aqui para serem traduzidos num só lugar.
+import { ChargeState, PowerProfile, RuleCondition, RuleAction, RuleConditionVm, RuleActionVm } from "contract.slint";
+
+export global Labels {
+    pure public function charge-state(state: ChargeState) -> string {
+        if (state == ChargeState.charging) {
+            return @tr("Charging");
+        } else if (state == ChargeState.discharging) {
+            return @tr("Running on battery");
+        } else if (state == ChargeState.full) {
+            return @tr("Full");
+        } else if (state == ChargeState.not-charging) {
+            return @tr("Connected, not charging");
+        }
+        return @tr("Unknown state");
+    }
+
+    pure public function profile-name(profile: PowerProfile) -> string {
+        if (profile == PowerProfile.economy) {
+            return @tr("Power saver");
+        } else if (profile == PowerProfile.performance) {
+            return @tr("Performance");
+        }
+        return @tr("Balanced");
+    }
+
+    pure public function profile-value(profile: PowerProfile) -> string {
+        if (profile == PowerProfile.economy) {
+            return "economy";
+        } else if (profile == PowerProfile.performance) {
+            return "performance";
+        }
+        return "balanced";
+    }
+
+    pure public function profile-description(profile: PowerProfile) -> string {
+        if (profile == PowerProfile.economy) {
+            return @tr("Lowers clocks and fan speed to gain battery life. Ideal on battery.");
+        } else if (profile == PowerProfile.performance) {
+            return @tr("Favors speed and responsiveness. Uses more power and runs hotter.");
+        }
+        return @tr("Balance between battery life and performance. Recommended for everyday use.");
+    }
+
+    // Minutos em "h min"; -1 = desconhecido.
+    pure public function duration-text(minutes: int) -> string {
+        if (minutes < 0) {
+            return @tr("Time unavailable");
+        }
+        if (minutes < 60) {
+            return @tr("{} min", minutes);
+        }
+        return @tr("{} h {} min", floor(minutes / 60), mod(minutes, 60));
+    }
+
+    pure public function condition-text(c: RuleConditionVm) -> string {
+        if (c.kind == RuleCondition.on-ac) {
+            return @tr("is on AC");
+        } else if (c.kind == RuleCondition.on-battery) {
+            return @tr("is on battery");
+        } else if (c.kind == RuleCondition.battery-below) {
+            return @tr("battery below {} %", round(c.number));
+        } else if (c.kind == RuleCondition.battery-above) {
+            return @tr("battery above {} %", round(c.number));
+        } else if (c.kind == RuleCondition.wifi-same) {
+            return @tr("Wi-Fi is \"{}\"", c.text);
+        } else if (c.kind == RuleCondition.wifi-different) {
+            return @tr("Wi-Fi is different from \"{}\"", c.text);
+        } else if (c.kind == RuleCondition.cpu-above) {
+            return @tr("CPU above {} °C", round(c.number));
+        }
+        return "";
+    }
+
+    pure public function action-text(a: RuleActionVm) -> string {
+        if (a.kind == RuleAction.set-profile) {
+            if (a.value == "economy") {
+                return @tr("set profile {}", @tr("Power saver"));
+            } else if (a.value == "performance") {
+                return @tr("set profile {}", @tr("Performance"));
+            }
+            return @tr("set profile {}", @tr("Balanced"));
+        } else if (a.kind == RuleAction.apply-profile) {
+            return @tr("apply user profile \"{}\"", a.text);
+        } else if (a.kind == RuleAction.set-setting) {
+            return @tr("set {} to {}", a.text, a.value);
+        } else if (a.kind == RuleAction.notify) {
+            return @tr("notify");
+        }
+        return "";
+    }
+}

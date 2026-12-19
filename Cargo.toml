@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/rv-dbus", "crates/rv-core", "crates/rv-helper", "crates/rv-app", "crates/rv-cli"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+rust-version = "1.85"
+
+[workspace.dependencies]
+rv-dbus = { path = "crates/rv-dbus" }
+rv-core = { path = "crates/rv-core" }
+slint = { version = "1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit-wayland", "backend-winit-x11", "renderer-femtovg", "accessibility"] }
+slint-build = "1.19.1"
+zbus = { version = "6.7.0", default-features = false, features = ["tokio", "proxy", "service", "object-manager", "tracing"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "signal"] }
+futures-util = "0.3.34"
+ksni = "0.3.9"
+notify-rust = { version = "4.19.0", default-features = false, features = ["z"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+clap = { version = "4.6.10", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+toml = "1.2.3"
+directories = "6.0.0"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+tempfile = "3.27.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

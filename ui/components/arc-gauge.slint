@@ -1,0 +1,96 @@
+// Medidor em arco de 270° (bateria). `value` vai de 0 a 1.
+// Tamanho fixo de 200 x 200 px: a geometria não depende de layout, então o arco é estável desde o primeiro quadro.
+// O arco de progresso é desenhado com MoveTo/ArcTo; o ponto final usa cos/sin de `end-angle`.
+import { Theme } from "../theme.slint";
+
+export component ArcGauge inherits Rectangle {
+    in property <float> value: 0;           // 0..1
+    in property <color> tint: Theme.accent;
+    in property <string> center-text;
+    in property <string> sub-text;
+
+    width: 200px;
+    height: 200px;
+
+    // Geometria em números (px), para uso direto em MoveTo/ArcTo.
+    // Os Paths usam viewbox 200 x 200 para não reescalar o caminho pelo seu contorno (cada arco tem caixa diferente).
+    property <float> v: max(0, min(1, root.value));
+    property <float> cx: 100;
+    property <float> cy: 100;
+    property <float> r: 92;
+    property <angle> end-angle: 135deg + 270deg * root.v;
+
+    // Trilha: 270°, de 135° a 45° (sentido horário na tela).
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        stroke: Theme.dark ? #2a303c : #e4e7ec;
+        stroke-width: 14px;
+        stroke-line-cap: round;
+        MoveTo {
+            x: root.cx + root.r * cos(135deg);
+            y: root.cy + root.r * sin(135deg);
+        }
+        ArcTo {
+            radius-x: root.r;
+            radius-y: root.r;
+            x: root.cx + root.r * cos(45deg);
+            y: root.cy + root.r * sin(45deg);
+            large-arc: true;
+            sweep: true;
+        }
+    }
+
+    // Progresso.
+    if root.v > 0.005 : Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        stroke: root.tint;
+        stroke-width: 14px;
+        stroke-line-cap: round;
+        MoveTo {
+            x: root.cx + root.r * cos(135deg);
+            y: root.cy + root.r * sin(135deg);
+        }
+        ArcTo {
+            radius-x: root.r;
+            radius-y: root.r;
+            x: root.cx + root.r * cos(root.end-angle);
+            y: root.cy + root.r * sin(root.end-angle);
+            large-arc: root.v > 0.5;
+            sweep: true;
+        }
+    }
+
+    // Texto central dentro do círculo interno: o traço tem 14 px, então o diâmetro útil é ~170 px.
+    // A largura fica em 120 px (40 px de margem de cada lado) e o bloco sobe 10 px: a ponta do arco
+    // inferior (135° e 45°, y ≈ 165 px) fica livre, mesmo com as duas linhas do `sub-text`.
+    VerticalLayout {
+        x: 40px;
+        y: -10px;
+        width: root.width - 80px;
+        height: root.height;
+        alignment: center;
+        spacing: 2px;
+        Text {
+            text: root.center-text;
+            color: Theme.text;
+            font-size: 40px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        if root.sub-text != "" : Text {
+            text: root.sub-text;
+            color: Theme.text-secondary;
+            font-size: Theme.font-caption;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            max-width: parent.width;
+        }
+    }
+}

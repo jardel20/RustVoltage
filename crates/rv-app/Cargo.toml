@@ -1,0 +1,27 @@
+[package]
+name = "rv-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rustvoltage"
+path = "src/main.rs"
+
+[dependencies]
+rv-core.workspace = true
+rv-dbus.workspace = true
+slint.workspace = true
+zbus.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+ksni.workspace = true
+notify-rust.workspace = true
+serde.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[build-dependencies]
+slint-build.workspace = true

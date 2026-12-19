@@ -1,0 +1,186 @@
+// Tela Dispositivos: Fn Lock, câmera, USB, teclado, brilho, LED do mic e ventilador (somente leitura).
+import { Theme } from "../theme.slint";
+import { AppState, HelperState, ToastKind } from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { ToggleRow } from "../components/toggle-row.slint";
+import { StyledSlider } from "../components/slider.slint";
+import { Stepper } from "../components/stepper.slint";
+import { Badge } from "../components/badge.slint";
+import { Banner } from "../components/banner.slint";
+import { InfoRow } from "../components/info-row.slint";
+import { PageHeader } from "../components/page-header.slint";
+
+export component DevicesPage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("Devices");
+                subtitle: @tr("Keyboard, camera, screen and charging.");
+            }
+
+            HorizontalLayout {
+                spacing: 20px;
+
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Keyboard and input");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/keyboard.svg");
+
+                    ToggleRow {
+                        icon: @image-url("../icons/phosphor/keyboard.svg");
+                        title: @tr("Fn Lock");
+                        description: @tr("F1 to F12 keys without pressing Fn.");
+                        checked: AppState.devices.fn-lock;
+                        busy: AppState.actions.fn-lock.busy;
+                        error: AppState.actions.fn-lock.error;
+                        unavailable: AppState.helper.state == HelperState.ok ? (AppState.caps.fn-lock ? "" : @tr("Fn Lock is not available on this machine.")) : @tr("Needs the RustVoltage helper.");
+                        toggled(v) => { AppState.set-fn-lock(v); }
+                    }
+
+                    VerticalLayout {
+                        spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                wrap: word-wrap;
+                                text: @tr("Keyboard backlight");
+                                color: AppState.caps.kbd-backlight ? Theme.text : Theme.text-disabled;
+                                font-size: Theme.font-body;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            if AppState.caps.kbd-backlight : Stepper {
+                                value: AppState.devices.kbd-backlight;
+                                minimum: 0;
+                                maximum: AppState.devices.kbd-backlight-max;
+                                is-enabled: !AppState.actions.kbd-backlight.busy;
+                                changed(v) => { AppState.set-kbd-backlight(v); }
+                            }
+                        }
+                        if !AppState.caps.kbd-backlight : Text {
+                            text: @tr("Keyboard backlight is not available on this machine.");
+                            color: Theme.warning;
+                            font-size: Theme.font-small;
+                        }
+                        if AppState.actions.kbd-backlight.error != "" : Text {
+                            text: AppState.actions.kbd-backlight.error;
+                            color: Theme.danger;
+                            font-size: Theme.font-small;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            text: @tr("Microphone LED (mute)");
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-small;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        if AppState.caps.mic-mute-led : Badge {
+                            text: AppState.devices.mic-mute-led-on ? @tr("On") : @tr("Off");
+                            tint: AppState.devices.mic-mute-led-on ? Theme.warning : Theme.text-secondary;
+                        }
+                        if !AppState.caps.mic-mute-led : Text {
+                            text: @tr("Unavailable");
+                            color: Theme.text-disabled;
+                            font-size: Theme.font-small;
+                        }
+                    }
+                }
+
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Camera, USB and screen");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/monitor.svg");
+
+                    ToggleRow {
+                        icon: @image-url("../icons/phosphor/webcam.svg");
+                        title: @tr("Camera");
+                        description: @tr("Turns the built-in camera on or off.");
+                        checked: AppState.devices.camera-on;
+                        busy: AppState.actions.camera.busy;
+                        error: AppState.actions.camera.error;
+                        unavailable: AppState.helper.state == HelperState.ok ? (AppState.caps.camera ? "" : @tr("Camera is not available on this machine.")) : @tr("Needs the RustVoltage helper.");
+                        toggled(v) => { AppState.set-camera(v); }
+                    }
+                    ToggleRow {
+                        icon: @image-url("../icons/phosphor/usb.svg");
+                        title: @tr("Charge USB with the notebook off");
+                        description: @tr("Keeps USB ports powered when the notebook is off.");
+                        checked: AppState.devices.usb-charging-on;
+                        busy: AppState.actions.usb-charging.busy;
+                        error: AppState.actions.usb-charging.error;
+                        unavailable: AppState.helper.state == HelperState.ok ? (AppState.caps.usb-charging ? "" : @tr("Option is not available on this machine.")) : @tr("Needs the RustVoltage helper.");
+                        toggled(v) => { AppState.set-usb-charging(v); }
+                    }
+
+                    VerticalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: @tr("Screen brightness");
+                            color: AppState.caps.brightness ? Theme.text : Theme.text-disabled;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                        }
+                        StyledSlider {
+                            value: AppState.devices.brightness-percent;
+                            minimum: 1;
+                            maximum: 100;
+                            suffix: "%";
+                            is-enabled: AppState.caps.brightness && !AppState.actions.brightness.busy;
+                            committed(v) => { AppState.set-brightness(round(v)); }
+                        }
+                        if !AppState.caps.brightness : Text {
+                            text: @tr("Brightness control is not available on this machine.");
+                            color: Theme.warning;
+                            font-size: Theme.font-small;
+                        }
+                    }
+                }
+            }
+
+            // Ventilador: somente leitura até o comportamento do firmware estar confirmado.
+            Card {
+                title: @tr("Fan");
+                subtitle: @tr("Read only. Changing the fan mode is not yet safe on this machine.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/fan.svg");
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: AppState.caps.fan-mode ? AppState.devices.fan-mode : @tr("Unavailable");
+                        color: AppState.caps.fan-mode ? Theme.text : Theme.text-disabled;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Badge {
+                        text: @tr("Read only");
+                        tint: Theme.warning;
+                    }
+                }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}

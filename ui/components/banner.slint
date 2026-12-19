@@ -1,0 +1,70 @@
+// Faixa de aviso (ex.: "helper não instalado", "TLP ativo"). Tipo define a cor.
+import { Theme } from "../theme.slint";
+import { ToastKind } from "../contract.slint";
+
+export component Banner inherits Rectangle {
+    in property <ToastKind> kind: ToastKind.info;
+    in property <image> icon;
+    in property <string> title;
+    in property <string> message;
+    in property <string> action-text;
+    callback action-clicked();
+
+    property <color> tint: root.kind == ToastKind.error ? Theme.danger
+        : (root.kind == ToastKind.success ? Theme.success
+        : (root.kind == ToastKind.warning ? Theme.warning : Theme.info));
+
+    background: root.tint.transparentize(Theme.dark ? 0.84 : 0.88);
+    border-radius: Theme.radius-m;
+    border-width: 1px;
+    border-color: root.tint.transparentize(0.6);
+
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+
+        if root.icon.width > 0 : VerticalLayout { alignment: center; Image {
+            width: 20px;
+            height: 20px;
+            source: root.icon;
+            colorize: root.tint;
+        } }
+        VerticalLayout {
+            spacing: 3px;
+            horizontal-stretch: 1;
+            if root.title != "" : Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            if root.message != "" : Text {
+                text: root.message;
+                color: Theme.text-secondary;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+        }
+        if root.action-text != "" : Rectangle {
+            width: action-label.preferred-width + 24px;
+            height: 30px;
+            border-radius: 8px;
+            background: link-touch.has-hover ? root.tint.transparentize(0.7) : transparent;
+            action-label := Text {
+                text: root.action-text;
+                color: root.tint;
+                font-size: Theme.font-small;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: parent.width;
+                height: parent.height;
+            }
+            link-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.action-clicked(); }
+            }
+        }
+    }
+}

@@ -1,0 +1,293 @@
+// Contrato entre o Rust (dados e ações) e a UI.
+// Documentação completa, com unidades e valores aceitos: ui/CONTRATO.md.
+// Regra: dados que mudam vêm do Rust (`in property`); ações do usuário são `callback`s.
+
+// Telas (a ordem é a da barra lateral).
+export enum Page { home, battery, power, devices, history, rules, system, settings }
+
+// Estado de carga reportado pela bateria.
+export enum ChargeState { unknown, charging, discharging, full, not-charging }
+
+// Perfil de energia (power-profiles-daemon ou platform_profile).
+export enum PowerProfile { economy, balanced, performance }
+
+// Situação do helper privilegiado (rv-helper).
+export enum HelperState { ok, missing, outdated, error }
+
+// Tipo de mensagem do toast e de banners.
+export enum ToastKind { info, success, warning, error }
+
+// Tipo de condição de uma regra. `none` = slot vazio.
+export enum RuleCondition { none, on-ac, on-battery, battery-below, battery-above, wifi-same, wifi-different, cpu-above }
+
+// Tipo de ação de uma regra.
+export enum RuleAction { none, set-profile, set-setting, apply-profile, notify }
+
+// Capacidades descobertas em tempo de execução. Falso = a UI esconde ou desabilita o recurso.
+export struct Capabilities {
+    charge-type-selector: bool,     // existe charge_types (Fast/Standard/Long_Life)
+    conservation-toggle: bool,      // existe conservation_mode
+    platform-profile: bool,         // existe platform_profile
+    power-profiles-daemon: bool,    // power-profiles-daemon responde no D-Bus
+    epp: bool,                      // EPP da CPU gravável/legível
+    turbo: bool,                    // controle de turbo (intel_pstate/no_turbo)
+    perf-cap: bool,                 // teto de desempenho (intel_pstate max_perf_pct)
+    fn-lock: bool,
+    camera: bool,
+    usb-charging: bool,
+    fan-mode: bool,                 // leitura do modo do ventilador
+    kbd-backlight: bool,
+    brightness: bool,
+    mic-mute-led: bool,
+    charger-ucsi: bool,             // UCSI/USB-C fornece potência negociada
+    wifi: bool,                     // SSID disponível para regras
+}
+
+// Estado do helper privilegiado.
+export struct HelperVm {
+    version: string,                // "" quando indisponível
+    state: HelperState,
+    message: string,                // texto do banner; o Rust já o envia traduzido
+}
+
+// Modo viagem (carregar até 100% ignorando a conservação).
+export struct TravelVm {
+    active: bool,
+    until-full: bool,               // true = até encher; false = por prazo
+    minutes-left: int,              // minutos restantes no prazo; -1 quando "até encher" ou inativo
+}
+
+// Bateria (BAT0 + UPower).
+export struct BatteryVm {
+    percent: int,                   // 0..100
+    state: ChargeState,
+    minutes-remaining: int,         // -1 quando desconhecido
+    health-percent: float,          // energy_full / energy_full_design * 100
+    cycles: int,                    // -1 quando desconhecido
+    energy-now-wh: float,
+    energy-full-wh: float,
+    energy-design-wh: float,
+    power-w: float,                 // potência instantânea em W (sempre positiva)
+    voltage-v: float,
+    technology: string,             // ex.: "Li-poly"
+    manufacturer: string,
+    model: string,
+    serial: string,
+    charge-mode: string,            // "Fast" | "Standard" | "Long_Life" | "" (ausente)
+    conservation-on: bool,          // conservation_mode (quando existir)
+    travel: TravelVm,
+}
+
+// Um sensor de temperatura.
+export struct SensorVm {
+    name: string,                   // ex.: "CPU (coretemp)", "NVMe"
+    celsius: float,
+    valid: bool,                    // false = sensor sem leitura (mostra "indisponível")
+}
+
+// Carregador USB-C.
+export struct ChargerVm {
+    connected: bool,
+    negotiated-w: float,            // W negociados (0 quando desconectado)
+    max-w: float,                   // maior potência oferecida pelo carregador (0 se desconhecido)
+    weak: bool,                     // true quando negociado < limiar de carregador fraco
+    adequate: bool,                 // true só com veredito Ok (potência informada e acima do limiar)
+    power-known: bool,              // false quando o firmware não informa tensão/corrente (veredito Unknown)
+    port: string,                   // ex.: "USB-C 0"
+}
+
+// Perfil de energia e ajustes de CPU.
+export struct PowerVm {
+    profile: PowerProfile,
+    epp: string,                    // valor atual do EPP ("" quando indisponível)
+    epp-options: [string],          // ex.: ["default", "performance", "balance_performance", ...]
+    turbo-on: bool,
+    perf-cap-percent: int,          // 10..100
+}
+
+// Dispositivos e periféricos.
+export struct DevicesVm {
+    fn-lock: bool,
+    camera-on: bool,
+    usb-charging-on: bool,          // carregamento USB com o notebook desligado
+    fan-mode: string,               // texto legível do modo do ventilador, somente leitura
+    kbd-backlight: int,             // 0..kbd-backlight-max
+    kbd-backlight-max: int,
+    brightness-percent: int,        // 0..100
+    mic-mute-led-on: bool,
+}
+
+// Informações do sistema (somente leitura).
+export struct SystemVm {
+    model: string,
+    bios-version: string,
+    cpu: string,
+    memory: string,                 // ex.: "16 GB"
+    disks: [string],
+    kernel: string,
+    os: string,
+    hostname: string,
+    app-version: string,
+    helper-version: string,         // "" quando o helper não responde
+}
+
+// Ponto de gráfico já pronto: caminhos SVG num viewbox 1000 x 1000 (y cresce para baixo).
+// `line-commands` é a linha; `area-commands` fecha a área até a base (y=1000).
+export struct SeriesVm {
+    has-data: bool,
+    line-commands: string,
+    area-commands: string,
+    top-label: string,              // valor máximo, ex.: "100 %"
+    mid-label: string,
+    bottom-label: string,           // valor mínimo
+    start-label: string,            // primeira data/hora, ex.: "18/12 09:00"
+    end-label: string,              // última data/hora
+    last-value: string,             // último valor já formatado, ex.: "80 %"
+}
+
+// Histórico (gráficos e tendências).
+export struct HistoryVm {
+    range: string,                  // "24h" | "7d" | "30d"
+    battery: SeriesVm,
+    power: SeriesVm,
+    temperature: SeriesVm,
+    health: SeriesVm,
+    samples: int,                   // número de amostras no intervalo
+}
+
+// Condição de regra. `number` é % (battery-*) ou °C (cpu-above); `text` é o SSID (wifi-*).
+export struct RuleConditionVm {
+    kind: RuleCondition,
+    number: float,
+    text: string,
+}
+
+// Ação de regra. `text` é a chave (set-setting), o id do perfil (apply-profile) ou a mensagem (notify);
+// `value` é o valor da chave (set-setting) ou "economy"/"balanced"/"performance" (set-profile).
+export struct RuleActionVm {
+    kind: RuleAction,
+    text: string,
+    value: string,
+}
+
+// Regra automática. Duas condições (E lógico); slot com kind `none` = não usado.
+export struct RuleVm {
+    id: string,                     // "" ao criar
+    name: string,
+    enabled: bool,
+    cond-a: RuleConditionVm,
+    cond-b: RuleConditionVm,
+    action: RuleActionVm,
+}
+
+// Perfil do usuário (combina perfil de energia e ajustes).
+// Campos com -1 (ou "" para epp) significam "não alterar".
+export struct UserProfileVm {
+    id: string,
+    name: string,
+    icon: string,                   // "house" | "airplane" | "lightning" | "leaf" | "rocket" | "user-circle"
+    power: PowerProfile,
+    brightness-percent: int,        // -1 = não alterar
+    backlight: int,                 // -1 = não alterar
+    fn-lock: int,                   // -1 = não alterar, 0 = desligado, 1 = ligado
+    epp: string,                    // "" = não alterar
+    active: bool,
+}
+
+// Configurações do app.
+// Chaves e valores aceitos: ver ui/CONTRATO.md (seção "Configurações").
+export struct SettingsVm {
+    theme: string,                  // "system" | "light" | "dark"
+    language: string,               // "system" | "pt-BR" | "en"
+    advanced: bool,
+    start-minimized: bool,
+    close-to-tray: bool,
+    refresh-visible-s: int,         // 2..10
+    refresh-hidden-s: int,          // 30..120
+    history-days: int,              // 7..365
+    notify-enabled: bool,
+    notify-low-battery: int,        // %
+    notify-high-temp: int,          // °C
+    notify-weak-charger: int,       // W
+    notify-cycles: int,             // ciclos
+}
+
+// Ocupado e erro de uma ação: FONTE ÚNICA de estado ocupado/erro (não há campos busy/error em outros structs).
+// `error` vazio = sem erro.
+export struct ActionStatus {
+    busy: bool,
+    error: string,
+}
+
+// Um campo por ação (evita lookup por chave na UI).
+export struct ActionStates {
+    charge-mode: ActionStatus,
+    conservation: ActionStatus,
+    travel: ActionStatus,
+    power-profile: ActionStatus,
+    epp: ActionStatus,
+    turbo: ActionStatus,
+    perf-cap: ActionStatus,
+    fn-lock: ActionStatus,
+    camera: ActionStatus,
+    usb-charging: ActionStatus,
+    kbd-backlight: ActionStatus,
+    brightness: ActionStatus,
+    rule-save: ActionStatus,
+    profile-save: ActionStatus,
+    settings: ActionStatus,
+}
+
+export global AppState {
+    // ---- Navegação ----
+    in-out property <Page> current-page: Page.home;
+
+    // ---- Dados (escritos pelo Rust) ----
+    in property <Capabilities> caps;
+    in property <HelperVm> helper;
+    in property <BatteryVm> battery;
+    in property <ChargerVm> charger;
+    in property <PowerVm> power;
+    in property <DevicesVm> devices;
+    in property <SystemVm> system;
+    in property <[SensorVm]> sensors;
+    in property <HistoryVm> history;
+    in property <[RuleVm]> rules;
+    in property <[UserProfileVm]> profiles;
+    in property <SettingsVm> settings;
+    in property <ActionStates> actions;
+
+    // ---- Toast (Rust: preencha message/kind e incremente serial) ----
+    in property <string> toast-message;
+    in property <ToastKind> toast-kind;
+    in property <int> toast-serial;
+
+    // ---- Ações do usuário (Rust implementa) ----
+    callback page-selected(Page);
+    callback refresh-now();
+    callback helper-retry();
+    callback set-charge-mode(string);                    // "Fast" | "Standard" | "Long_Life"
+    callback set-conservation-mode(bool);
+    callback start-travel-mode(bool, int);              // (até encher?, horas; 0 = sem prazo)
+    callback cancel-travel-mode();
+    callback set-power-profile(PowerProfile);
+    callback set-epp(string);
+    callback set-turbo(bool);
+    callback set-perf-cap(int);                         // 10..100
+    callback set-fn-lock(bool);
+    callback set-camera(bool);
+    callback set-usb-charging(bool);
+    callback set-kbd-backlight(int);                    // 0..kbd-backlight-max
+    callback set-brightness(int);                       // 0..100
+    callback history-range-changed(string);             // "24h" | "7d" | "30d"
+    callback rule-save(RuleVm);                         // id "" = criar
+    callback rule-delete(string);
+    callback rule-set-enabled(string, bool);
+    callback profile-save(UserProfileVm);               // id "" = criar
+    callback profile-delete(string);
+    callback profile-activate(string);
+    callback set-setting-text(string, string);          // chave, valor (texto)
+    callback set-setting-bool(string, bool);            // chave, valor
+    callback set-setting-int(string, int);              // chave, valor
+    callback copy-system-info();
+}

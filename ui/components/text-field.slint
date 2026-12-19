@@ -1,0 +1,40 @@
+// Campo de texto de uma linha. `text` é editável (in-out) para formulários de edição.
+import { Theme } from "../theme.slint";
+
+export component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> is-enabled: true;
+
+    height: 38px;
+    min-width: 180px;
+    border-radius: 10px;
+    background: Theme.surface-sunken;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.border-strong;
+    opacity: root.is-enabled ? 1 : 0.45;
+    animate border-color { duration: Theme.anim-fast; }
+
+    if root.text == "" && !input.has-focus : Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.text-disabled;
+        font-size: Theme.font-body;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    input := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text <=> root.text;
+        single-line: true;
+        enabled: root.is-enabled;
+        color: Theme.text;
+        font-size: Theme.font-body;
+        vertical-alignment: center;
+    }
+}

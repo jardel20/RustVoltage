@@ -1,0 +1,84 @@
+// Linha com ícone, título, descrição, chave e estados (ocupado, erro, indisponível).
+import { Theme } from "../theme.slint";
+import { ToggleSwitch } from "toggle-switch.slint";
+
+export component ToggleRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> description;
+    in property <bool> checked;
+    in property <bool> is-enabled: true;
+    in property <bool> busy: false;
+    // Quando não vazio, a máquina não suporta o recurso: mostra o motivo e desabilita a chave.
+    in property <string> unavailable;
+    in property <string> error;
+    callback toggled(bool);
+
+    background: transparent;
+    min-height: 68px;
+    vertical-stretch: 0;
+
+    HorizontalLayout {
+        padding-top: Theme.spacing-s;
+        padding-bottom: Theme.spacing-s;
+        spacing: Theme.spacing-m;
+
+        VerticalLayout { alignment: center; Rectangle {
+            width: 38px;
+            height: 38px;
+            border-radius: Theme.radius-s;
+            background: root.unavailable != "" ? Theme.surface-pressed : Theme.accent-soft;
+            VerticalLayout { alignment: center; Image {
+                width: 20px;
+                height: 20px;
+                source: root.icon;
+                colorize: root.unavailable != "" ? Theme.text-disabled : Theme.accent;
+            } }
+        } }
+
+        VerticalLayout {
+            spacing: 3px;
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: root.unavailable != "" ? Theme.text-disabled : Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            if root.description != "" && root.unavailable == "" : Text {
+                text: root.description;
+                color: Theme.text-secondary;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+            if root.unavailable != "" : Text {
+                text: root.unavailable;
+                color: Theme.warning;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+            if root.error != "" : Text {
+                text: root.error;
+                color: Theme.danger;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+        }
+
+        if root.busy : Text {
+            text: @tr("Applying…");
+            color: Theme.text-secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout { alignment: center; ToggleSwitch {
+            checked: root.checked;
+            busy: root.busy;
+            is-enabled: root.is-enabled && root.unavailable == "";
+            toggled(value) => { root.toggled(value); }
+        } }
+    }
+}

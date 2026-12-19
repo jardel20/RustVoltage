@@ -1,0 +1,625 @@
+// Tela Regras: lista de regras automáticas com editor, e perfis do usuário com editor.
+import { Theme } from "../theme.slint";
+import {
+    AppState, PowerProfile, RuleCondition, RuleAction, RuleVm, RuleConditionVm, RuleActionVm,
+    UserProfileVm, ToastKind
+} from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { Button } from "../components/button.slint";
+import { ToggleSwitch } from "../components/toggle-switch.slint";
+import { SegmentedControl } from "../components/segmented-control.slint";
+import { TextField } from "../components/text-field.slint";
+import { Stepper } from "../components/stepper.slint";
+import { ToggleRow } from "../components/toggle-row.slint";
+import { EmptyState } from "../components/empty-state.slint";
+import { PageHeader } from "../components/page-header.slint";
+import { Labels } from "../labels.slint";
+
+// Seletor "‹ valor ›" para opções de enum.
+component Cycler inherits HorizontalLayout {
+    in property <string> label;
+    in property <bool> is-enabled: true;
+    callback previous();
+    callback next();
+    spacing: 8px;
+
+    Button { icon: @image-url("../icons/phosphor/caret-left.svg"); is-enabled: root.is-enabled; clicked => { root.previous(); } }
+    Rectangle {
+        horizontal-stretch: 1;
+        height: 36px;
+        border-radius: 10px;
+        background: Theme.surface-sunken;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        Text {
+            text: root.label;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            font-weight: 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    Button { icon: @image-url("../icons/phosphor/caret-right.svg"); is-enabled: root.is-enabled; clicked => { root.next(); } }
+}
+
+// Campo de rótulo acima de um controle.
+component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 6px;
+    Text {
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: Theme.font-caption;
+        font-weight: 600;
+    }
+}
+
+export component RulesPage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    // Listas de opções (ordem fixa, igual ao enum do contrato).
+    function cond-next(k: RuleCondition, wifi: bool) -> RuleCondition {
+        if (k == RuleCondition.none) { return RuleCondition.on-ac; }
+        if (k == RuleCondition.on-ac) { return RuleCondition.on-battery; }
+        if (k == RuleCondition.on-battery) { return RuleCondition.battery-below; }
+        if (k == RuleCondition.battery-below) { return RuleCondition.battery-above; }
+        if (k == RuleCondition.battery-above) { return RuleCondition.wifi-same; }
+        if (k == RuleCondition.wifi-same) { return RuleCondition.wifi-different; }
+        if (k == RuleCondition.wifi-different) { return RuleCondition.cpu-above; }
+        return RuleCondition.none;
+    }
+
+    function cond-prev(k: RuleCondition, wifi: bool) -> RuleCondition {
+        if (k == RuleCondition.none) { return RuleCondition.cpu-above; }
+        if (k == RuleCondition.on-ac) { return RuleCondition.none; }
+        if (k == RuleCondition.on-battery) { return RuleCondition.on-ac; }
+        if (k == RuleCondition.battery-below) { return RuleCondition.on-battery; }
+        if (k == RuleCondition.battery-above) { return RuleCondition.battery-below; }
+        if (k == RuleCondition.wifi-same) { return RuleCondition.battery-above; }
+        if (k == RuleCondition.wifi-different) { return RuleCondition.wifi-same; }
+        return RuleCondition.wifi-different;
+    }
+
+    function cond-name(k: RuleCondition) -> string {
+        if (k == RuleCondition.on-ac) { return @tr("On AC"); }
+        if (k == RuleCondition.on-battery) { return @tr("On battery"); }
+        if (k == RuleCondition.battery-below) { return @tr("Battery below"); }
+        if (k == RuleCondition.battery-above) { return @tr("Battery above"); }
+        if (k == RuleCondition.wifi-same) { return @tr("Wi-Fi equal to"); }
+        if (k == RuleCondition.wifi-different) { return @tr("Wi-Fi different from"); }
+        if (k == RuleCondition.cpu-above) { return @tr("CPU above"); }
+        return @tr("No condition");
+    }
+
+    // 0 = set-profile, 1 = apply-profile, 2 = set-setting, 3 = notify.
+    function action-index(k: RuleAction) -> int {
+        if (k == RuleAction.set-profile) { return 0; }
+        if (k == RuleAction.apply-profile) { return 1; }
+        if (k == RuleAction.set-setting) { return 2; }
+        return 3;
+    }
+
+    function action-kind(i: int) -> RuleAction {
+        if (i == 0) { return RuleAction.set-profile; }
+        if (i == 1) { return RuleAction.apply-profile; }
+        if (i == 2) { return RuleAction.set-setting; }
+        return RuleAction.notify;
+    }
+
+    function action-name(i: int) -> string {
+        if (i == 0) { return @tr("Set power profile"); }
+        if (i == 1) { return @tr("Apply user profile"); }
+        if (i == 2) { return @tr("Change a setting"); }
+        return @tr("Notify");
+    }
+
+    // Chaves de ajuste aceitas por set-setting (ver CONTRATO.md).
+    function key-name(i: int) -> string {
+        if (i == 0) { return "epp"; }
+        if (i == 1) { return "turbo"; }
+        if (i == 2) { return "fn-lock"; }
+        return "brightness";
+    }
+
+    function rule-summary(r: RuleVm) -> string {
+        if (r.cond-b.kind == RuleCondition.none) {
+            return @tr("When {}, then {}.", Labels.condition-text(r.cond-a), Labels.action-text(r.action));
+        }
+        return @tr("When {} and {}, then {}.", Labels.condition-text(r.cond-a), Labels.condition-text(r.cond-b), Labels.action-text(r.action));
+    }
+
+
+    // ---- Editor de regra ----
+    in-out property <bool> rule-editing: false;
+    property <string> draft-id;
+    property <string> draft-name;
+    property <bool> draft-enabled: true;
+    property <RuleCondition> draft-a-kind: RuleCondition.battery-below;
+    property <float> draft-a-number: 20;
+    property <string> draft-a-text;
+    property <RuleCondition> draft-b-kind: RuleCondition.none;
+    property <float> draft-b-number: 80;
+    property <string> draft-b-text;
+    property <int> draft-action: 0;
+    property <int> draft-power: 0;           // 0 economia, 1 equilibrado, 2 desempenho
+    property <int> draft-profile: 0;         // índice em AppState.profiles
+    property <int> draft-key: 0;
+    property <string> draft-value;
+    property <string> draft-message;
+
+    // ---- Editor de perfil ----
+    in-out property <bool> profile-editing: false;
+    property <string> pdraft-id;
+    property <string> pdraft-name;
+    property <int> pdraft-icon: 0;
+    property <int> pdraft-power: 1;
+    property <bool> pdraft-brightness-on: false;
+    property <float> pdraft-brightness: 60;
+    property <int> pdraft-fn: 0;             // 0 manter, 1 ligado, 2 desligado
+    property <bool> pdraft-backlight-on: false;
+    property <float> pdraft-backlight: 1;
+
+    function open-rule(r: RuleVm) {
+        root.draft-id = r.id;
+        root.draft-name = r.name;
+        root.draft-enabled = r.enabled;
+        root.draft-a-kind = r.cond-a.kind;
+        root.draft-a-number = r.cond-a.number;
+        root.draft-a-text = r.cond-a.text;
+        root.draft-b-kind = r.cond-b.kind;
+        root.draft-b-number = r.cond-b.number;
+        root.draft-b-text = r.cond-b.text;
+        root.draft-action = action-index(r.action.kind);
+        root.draft-message = r.action.kind == RuleAction.notify ? r.action.text : "";
+        root.draft-value = r.action.value;
+        root.draft-power = r.action.value == "economy" ? 0 : (r.action.value == "performance" ? 2 : 1);
+        root.draft-key = 0;
+        root.rule-editing = true;
+    }
+
+    function open-new-rule() {
+        root.draft-id = "";
+        root.draft-name = @tr("New rule");
+        root.draft-enabled = true;
+        root.draft-a-kind = RuleCondition.on-ac;
+        root.draft-a-number = 20;
+        root.draft-a-text = "";
+        root.draft-b-kind = RuleCondition.none;
+        root.draft-b-number = 80;
+        root.draft-b-text = "";
+        root.draft-action = 0;
+        root.draft-power = 0;
+        root.draft-profile = 0;
+        root.draft-key = 0;
+        root.draft-value = "";
+        root.draft-message = "";
+        root.rule-editing = true;
+    }
+
+    function open-profile(p: UserProfileVm) {
+        root.pdraft-id = p.id;
+        root.pdraft-name = p.name;
+        root.pdraft-icon = p.icon == "airplane" ? 1 : (p.icon == "lightning" ? 2 : (p.icon == "leaf" ? 3 : (p.icon == "rocket" ? 4 : (p.icon == "user-circle" ? 5 : 0))));
+        root.pdraft-power = p.power == PowerProfile.economy ? 0 : (p.power == PowerProfile.performance ? 2 : 1);
+        root.pdraft-brightness-on = p.brightness-percent >= 0;
+        root.pdraft-brightness = p.brightness-percent >= 0 ? p.brightness-percent : 60;
+        root.pdraft-fn = p.fn-lock < 0 ? 0 : (p.fn-lock == 1 ? 1 : 2);
+        root.pdraft-backlight-on = p.backlight >= 0;
+        root.pdraft-backlight = p.backlight >= 0 ? p.backlight : 1;
+        root.profile-editing = true;
+    }
+
+    function open-new-profile() {
+        root.pdraft-id = "";
+        root.pdraft-name = @tr("New profile");
+        root.pdraft-icon = 0;
+        root.pdraft-power = 1;
+        root.pdraft-brightness-on = false;
+        root.pdraft-brightness = 60;
+        root.pdraft-fn = 0;
+        root.pdraft-backlight-on = false;
+        root.pdraft-backlight = 1;
+        root.profile-editing = true;
+    }
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("Rules");
+                subtitle: @tr("Automatic actions and user profiles.");
+                Button {
+                    text: @tr("New rule");
+                    primary: true;
+                    icon: @image-url("../icons/phosphor/plus.svg");
+                    clicked => { root.open-new-rule(); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 20px;
+                alignment: start;
+
+                // A lista some enquanto um editor está aberto (o editor ocupa a largura).
+                if !root.rule-editing && !root.profile-editing : VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 20px;
+
+                    // Lista de regras.
+                    Card {
+                        title: @tr("Automatic rules");
+                        subtitle: @tr("Run when the conditions are true.");
+                        has-icon: true;
+                        icon: @image-url("../icons/phosphor/flow-arrow.svg");
+
+                        if AppState.rules.length == 0 : EmptyState {
+                            min-height: 150px;
+                            icon: @image-url("../icons/phosphor/flow-arrow.svg");
+                            title: @tr("No rules yet");
+                            description: @tr("Create a rule, for example: on AC, set performance.");
+                        }
+
+                        for rule in AppState.rules : Rectangle {
+                            height: 66px;
+                            border-radius: Theme.radius-s;
+                            background: row-touch.has-hover ? Theme.surface-hover : transparent;
+                            animate background { duration: Theme.anim-fast; }
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 12px;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 3px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: rule.name;
+                                        color: rule.enabled ? Theme.text : Theme.text-secondary;
+                                        font-size: Theme.font-body;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: rule-summary(rule);
+                                        color: Theme.text-secondary;
+                                        font-size: Theme.font-small;
+                                        overflow: elide;
+                                    }
+                                }
+                                VerticalLayout { alignment: center; ToggleSwitch {
+                                    checked: rule.enabled;
+                                    toggled(v) => { AppState.rule-set-enabled(rule.id, v); }
+                                } }
+                                VerticalLayout { alignment: center; Button {
+                                    icon: @image-url("../icons/phosphor/trash.svg");
+                                    danger: true;
+                                    min-width: 36px;
+                                    clicked => { AppState.rule-delete(rule.id); }
+                                } }
+                            }
+                            row-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-rule(rule); }
+                            }
+                        }
+
+                        if AppState.actions.rule-save.error != "" : Text {
+                            text: AppState.actions.rule-save.error;
+                            color: Theme.danger;
+                            font-size: Theme.font-small;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // Perfis do usuário.
+                    Card {
+                        title: @tr("User profiles");
+                        subtitle: @tr("Combine power profile, brightness, backlight and Fn Lock.");
+                        has-icon: true;
+                        icon: @image-url("../icons/phosphor/user-circle.svg");
+
+                        for profile in AppState.profiles : Rectangle {
+                            height: 52px;
+                            border-radius: Theme.radius-s;
+                            background: prof-touch.has-hover ? Theme.surface-hover : transparent;
+                            animate background { duration: Theme.anim-fast; }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 12px;
+                                Text {
+                                    text: profile.name;
+                                    color: Theme.text;
+                                    font-size: Theme.font-body;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                if profile.active : Text {
+                                    text: @tr("Active");
+                                    color: Theme.accent;
+                                    font-size: Theme.font-small;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                VerticalLayout { alignment: center; Button {
+                                    icon: @image-url("../icons/phosphor/trash.svg");
+                                    danger: true;
+                                    clicked => { AppState.profile-delete(profile.id); }
+                                } }
+                            }
+                            prof-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-profile(profile); }
+                            }
+                        }
+
+                        if AppState.profiles.length == 0 : Text {
+                            text: @tr("No profile created.");
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-small;
+                        }
+
+                        Button {
+                            text: @tr("New profile");
+                            icon: @image-url("../icons/phosphor/plus.svg");
+                            clicked => { root.open-new-profile(); }
+                        }
+                    }
+                }
+
+                // Editor de regra.
+                if root.rule-editing : Card {
+                    width: 560px;
+                    title: root.draft-id == "" ? @tr("Create rule") : @tr("Edit rule");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/pencil-simple.svg");
+
+                    Field {
+                        label: @tr("Name");
+                        TextField { text <=> root.draft-name; placeholder: @tr("E.g.: Performance on AC"); }
+                    }
+                    ToggleRow {
+                        icon: @image-url("../icons/phosphor/check-circle.svg");
+                        title: @tr("Rule enabled");
+                        checked: root.draft-enabled;
+                        toggled(v) => { root.draft-enabled = v; }
+                    }
+
+                    Field {
+                        label: @tr("Condition 1");
+                        Cycler {
+                            label: cond-name(root.draft-a-kind);
+                            previous => { root.draft-a-kind = cond-prev(root.draft-a-kind, AppState.caps.wifi); }
+                            next => { root.draft-a-kind = cond-next(root.draft-a-kind, AppState.caps.wifi); }
+                        }
+                        if root.draft-a-kind == RuleCondition.battery-below || root.draft-a-kind == RuleCondition.battery-above : Stepper {
+                            value: round(root.draft-a-number);
+                            minimum: 5;
+                            maximum: 100;
+                            step: 5;
+                            suffix: " %";
+                            changed(v) => { root.draft-a-number = v; }
+                        }
+                        if root.draft-a-kind == RuleCondition.cpu-above : Stepper {
+                            value: round(root.draft-a-number);
+                            minimum: 40;
+                            maximum: 100;
+                            step: 5;
+                            suffix: " °C";
+                            changed(v) => { root.draft-a-number = v; }
+                        }
+                        if root.draft-a-kind == RuleCondition.wifi-same || root.draft-a-kind == RuleCondition.wifi-different : TextField {
+                            text <=> root.draft-a-text;
+                            placeholder: @tr("Network name (SSID)");
+                        }
+                    }
+
+                    Field {
+                        label: @tr("Condition 2 (optional, logical AND)");
+                        Cycler {
+                            label: root.draft-b-kind == RuleCondition.none ? @tr("None") : cond-name(root.draft-b-kind);
+                            previous => { root.draft-b-kind = cond-prev(root.draft-b-kind, AppState.caps.wifi); }
+                            next => { root.draft-b-kind = cond-next(root.draft-b-kind, AppState.caps.wifi); }
+                        }
+                        if root.draft-b-kind == RuleCondition.battery-below || root.draft-b-kind == RuleCondition.battery-above : Stepper {
+                            value: round(root.draft-b-number);
+                            minimum: 5;
+                            maximum: 100;
+                            step: 5;
+                            suffix: " %";
+                            changed(v) => { root.draft-b-number = v; }
+                        }
+                        if root.draft-b-kind == RuleCondition.cpu-above : Stepper {
+                            value: round(root.draft-b-number);
+                            minimum: 40;
+                            maximum: 100;
+                            step: 5;
+                            suffix: " °C";
+                            changed(v) => { root.draft-b-number = v; }
+                        }
+                        if root.draft-b-kind == RuleCondition.wifi-same || root.draft-b-kind == RuleCondition.wifi-different : TextField {
+                            text <=> root.draft-b-text;
+                            placeholder: @tr("Network name (SSID)");
+                        }
+                    }
+
+                    Field {
+                        label: @tr("Action");
+                        Cycler {
+                            label: action-name(root.draft-action);
+                            previous => { root.draft-action = mod(root.draft-action + 3, 4); }
+                            next => { root.draft-action = mod(root.draft-action + 1, 4); }
+                        }
+                        if root.draft-action == 0 : SegmentedControl {
+                            options: [@tr("Power saver"), @tr("Balanced"), @tr("Performance")];
+                            current: root.draft-power;
+                            picked(i) => { root.draft-power = i; }
+                        }
+                        if root.draft-action == 1 : Cycler {
+                            label: AppState.profiles.length == 0 ? @tr("No profile")
+                                : AppState.profiles[mod(root.draft-profile, AppState.profiles.length)].name;
+                            previous => { root.draft-profile = mod(root.draft-profile + AppState.profiles.length - 1, max(1, AppState.profiles.length)); }
+                            next => { root.draft-profile = mod(root.draft-profile + 1, max(1, AppState.profiles.length)); }
+                        }
+                        if root.draft-action == 2 : Cycler {
+                            label: key-name(root.draft-key);
+                            previous => { root.draft-key = mod(root.draft-key + 3, 4); }
+                            next => { root.draft-key = mod(root.draft-key + 1, 4); }
+                        }
+                        if root.draft-action == 2 : TextField {
+                            text <=> root.draft-value;
+                            placeholder: @tr("Value, e.g.: performance, on, 80");
+                        }
+                        if root.draft-action == 3 : TextField {
+                            text <=> root.draft-message;
+                            placeholder: @tr("Notification message");
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        Button {
+                            text: @tr("Cancel");
+                            clicked => { root.rule-editing = false; }
+                        }
+                        Button {
+                            text: @tr("Save rule");
+                            primary: true;
+                            busy: AppState.actions.rule-save.busy;
+                            clicked => {
+                                AppState.rule-save({
+                                    id: root.draft-id,
+                                    name: root.draft-name,
+                                    enabled: root.draft-enabled,
+                                    cond-a: { kind: root.draft-a-kind, number: root.draft-a-number, text: root.draft-a-text },
+                                    cond-b: { kind: root.draft-b-kind, number: root.draft-b-number, text: root.draft-b-text },
+                                    action: root.draft-action == 0
+                                        ? { kind: RuleAction.set-profile, text: "", value: root.draft-power == 0 ? "economy" : (root.draft-power == 2 ? "performance" : "balanced") }
+                                        : (root.draft-action == 1
+                                            ? { kind: RuleAction.apply-profile, text: AppState.profiles.length == 0 ? "" : AppState.profiles[mod(root.draft-profile, max(1, AppState.profiles.length))].id, value: "" }
+                                            : (root.draft-action == 2
+                                                ? { kind: RuleAction.set-setting, text: key-name(root.draft-key), value: root.draft-value }
+                                                : { kind: RuleAction.notify, text: root.draft-message, value: "" })),
+                                });
+                                root.rule-editing = false;
+                            }
+                        }
+                    }
+                }
+
+                // Editor de perfil.
+                if root.profile-editing : Card {
+                    width: 560px;
+                    title: root.pdraft-id == "" ? @tr("Create profile") : @tr("Edit profile");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/user-circle.svg");
+
+                    Field {
+                        label: @tr("Name");
+                        TextField { text <=> root.pdraft-name; placeholder: @tr("E.g.: Travel"); }
+                    }
+                    Field {
+                        label: @tr("Icon");
+                        Cycler {
+                            label: root.pdraft-icon == 0 ? @tr("House") : (root.pdraft-icon == 1 ? @tr("Airplane") : (root.pdraft-icon == 2 ? @tr("Bolt") : (root.pdraft-icon == 3 ? @tr("Leaf") : (root.pdraft-icon == 4 ? @tr("Rocket") : @tr("User")))));
+                            previous => { root.pdraft-icon = mod(root.pdraft-icon + 5, 6); }
+                            next => { root.pdraft-icon = mod(root.pdraft-icon + 1, 6); }
+                        }
+                    }
+                    Field {
+                        label: @tr("Power profile");
+                        SegmentedControl {
+                            options: [@tr("Power saver"), @tr("Balanced"), @tr("Performance")];
+                            current: root.pdraft-power;
+                            picked(i) => { root.pdraft-power = i; }
+                        }
+                    }
+                    ToggleRow {
+                        icon: @image-url("../icons/phosphor/sun.svg");
+                        title: @tr("Adjust brightness");
+                        checked: root.pdraft-brightness-on;
+                        unavailable: AppState.caps.brightness ? "" : @tr("Brightness is not available on this machine.");
+                        toggled(v) => { root.pdraft-brightness-on = v; }
+                    }
+                    if root.pdraft-brightness-on : Stepper {
+                        value: round(root.pdraft-brightness);
+                        minimum: 5;
+                        maximum: 100;
+                        step: 5;
+                        suffix: " %";
+                        changed(v) => { root.pdraft-brightness = v; }
+                    }
+                    ToggleRow {
+                        icon: @image-url("../icons/phosphor/lightbulb.svg");
+                        title: @tr("Adjust keyboard backlight");
+                        checked: root.pdraft-backlight-on;
+                        unavailable: AppState.caps.kbd-backlight ? "" : @tr("Backlight is not available on this machine.");
+                        toggled(v) => { root.pdraft-backlight-on = v; }
+                    }
+                    if root.pdraft-backlight-on : Stepper {
+                        value: round(root.pdraft-backlight);
+                        minimum: 0;
+                        maximum: max(0, AppState.devices.kbd-backlight-max);
+                        changed(v) => { root.pdraft-backlight = v; }
+                    }
+                    Field {
+                        label: @tr("Fn Lock");
+                        SegmentedControl {
+                            options: [@tr("Keep"), @tr("On"), @tr("Off")];
+                            current: root.pdraft-fn;
+                            is-enabled: AppState.caps.fn-lock;
+                            picked(i) => { root.pdraft-fn = i; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        Button {
+                            text: @tr("Cancel");
+                            clicked => { root.profile-editing = false; }
+                        }
+                        Button {
+                            text: @tr("Save profile");
+                            primary: true;
+                            busy: AppState.actions.profile-save.busy;
+                            clicked => {
+                                AppState.profile-save({
+                                    id: root.pdraft-id,
+                                    name: root.pdraft-name,
+                                    icon: root.pdraft-icon == 1 ? "airplane" : (root.pdraft-icon == 2 ? "lightning" : (root.pdraft-icon == 3 ? "leaf" : (root.pdraft-icon == 4 ? "rocket" : (root.pdraft-icon == 5 ? "user-circle" : "house")))),
+                                    power: root.pdraft-power == 0 ? PowerProfile.economy : (root.pdraft-power == 2 ? PowerProfile.performance : PowerProfile.balanced),
+                                    brightness-percent: root.pdraft-brightness-on ? round(root.pdraft-brightness) : -1,
+                                    backlight: root.pdraft-backlight-on ? round(root.pdraft-backlight) : -1,
+                                    fn-lock: root.pdraft-fn == 0 ? -1 : (root.pdraft-fn == 1 ? 1 : 0),
+                                    epp: "",
+                                    active: false,
+                                });
+                                root.profile-editing = false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}

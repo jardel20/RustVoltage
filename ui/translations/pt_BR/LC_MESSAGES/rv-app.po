@@ -1,0 +1,983 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: rv-app\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: pt_BR\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: ui
+msgid " days"
+msgstr " dias"
+
+#: ui
+msgid "24 h"
+msgstr "24 h"
+
+#: ui
+msgid "30 days"
+msgstr "30 dias"
+
+#: ui
+msgid "7 days"
+msgstr "7 dias"
+
+#: ui
+msgid "Action"
+msgstr "Ação"
+
+#: ui
+msgid "Active"
+msgstr "Ativo"
+
+#: ui
+msgid "Adjust brightness"
+msgstr "Ajustar brilho"
+
+#: ui
+msgid "Adjust keyboard backlight"
+msgstr "Ajustar backlight do teclado"
+
+#: ui
+msgid "Advanced"
+msgstr "Avançado"
+
+#: ui
+msgid "Advanced mode"
+msgstr "Modo avançado"
+
+#: ui
+msgid "Advanced settings"
+msgstr "Ajustes avançados"
+
+#: ui
+msgid "Airplane"
+msgstr "Avião"
+
+#: ui
+msgid "Appearance and language"
+msgstr "Aparência e idioma"
+
+#: ui
+msgid "Appearance, behavior and notifications."
+msgstr "Aparência, comportamento e notificações."
+
+#: ui
+msgid "Apply user profile"
+msgstr "Aplicar perfil do usuário"
+
+#: ui
+msgid "apply user profile \"{}\""
+msgstr "aplicar perfil do usuário \"{}\""
+
+#: ui
+msgid "Applying…"
+msgstr "Aplicando…"
+
+#: ui
+msgid "Automatic actions and user profiles."
+msgstr "Ações automáticas e perfis do usuário."
+
+#: ui
+msgid "Automatic rules"
+msgstr "Regras automáticas"
+
+#: ui
+msgid "Backlight is not available on this machine."
+msgstr "Backlight indisponível nesta máquina."
+
+#: ui
+msgid "Balance between battery life and performance. Recommended for everyday use."
+msgstr "Equilíbrio entre autonomia e desempenho. Recomendado para o dia a dia."
+
+#: ui
+msgid "Balanced"
+msgstr "Equilibrado"
+
+#: ui
+msgid "Battery"
+msgstr "Bateria"
+
+#: ui
+msgid "Battery above"
+msgstr "Bateria acima de"
+
+#: ui
+msgid "battery above {} %"
+msgstr "bateria acima de {} %"
+
+#: ui
+msgid "Battery below"
+msgstr "Bateria abaixo de"
+
+#: ui
+msgid "battery below {} %"
+msgstr "bateria abaixo de {} %"
+
+#: ui
+msgid "Battery conservation"
+msgstr "Conservação da bateria"
+
+#: ui
+msgid "Battery health"
+msgstr "Saúde da bateria"
+
+#: ui
+msgid "Behavior"
+msgstr "Comportamento"
+
+#: ui
+msgid "BIOS version"
+msgstr "Versão da BIOS"
+
+#: ui
+msgid "Bolt"
+msgstr "Raio"
+
+#: ui
+msgid "Brightness control is not available on this machine."
+msgstr "Controle de brilho indisponível nesta máquina."
+
+#: ui
+msgid "Brightness is not available on this machine."
+msgstr "Brilho indisponível nesta máquina."
+
+#: ui
+msgid "Camera"
+msgstr "Câmera"
+
+#: ui
+msgid "Camera is not available on this machine."
+msgstr "Câmera indisponível nesta máquina."
+
+#: ui
+msgid "Camera, USB and screen"
+msgstr "Câmera, USB e tela"
+
+#: ui
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: ui
+msgid "Cancel travel mode"
+msgstr "Cancelar modo viagem"
+
+#: ui
+msgid "Change a setting"
+msgstr "Ajustar uma configuração"
+
+#: ui
+msgid "Charge cycles"
+msgstr "Ciclos de carga"
+
+#: ui
+msgid "Charge in percent"
+msgstr "Carga em porcentagem"
+
+#: ui
+msgid "Charge mode"
+msgstr "Modo de carga"
+
+#: ui
+msgid "Charge to full"
+msgstr "Até encher"
+
+#: ui
+msgid "Charge USB with the notebook off"
+msgstr "Carregar USB com notebook desligado"
+
+#: ui
+msgid "Charger input"
+msgstr "Entrada do carregador"
+
+#: ui
+msgid "Charging"
+msgstr "Carregando"
+
+#: ui
+msgid "Charging is adequate"
+msgstr "Carregamento adequado"
+
+#: ui
+msgid "Charging to 100% for a set time. {} left."
+msgstr "Carregando até 100% por prazo. Restam {}."
+
+#: ui
+msgid "Charging to 100%. Turns off by itself when full."
+msgstr "Carregando até 100%. Desliga sozinho ao encher."
+
+#: ui
+msgid "Choose how the notebook balances battery life and performance."
+msgstr "Escolha como o notebook equilibra autonomia e desempenho."
+
+#: ui
+msgid "Close to tray"
+msgstr "Fechar para a bandeja"
+
+#: ui
+msgid "Collapse menu"
+msgstr "Recolher menu"
+
+#: ui
+msgid "Combine power profile, brightness, backlight and Fn Lock."
+msgstr "Combinam perfil de energia, brilho, backlight e Fn Lock."
+
+#: ui
+msgid "Computer name"
+msgstr "Nome do computador"
+
+#: ui
+msgid "Condition 1"
+msgstr "Condição 1"
+
+#: ui
+msgid "Condition 2 (optional, logical AND)"
+msgstr "Condição 2 (opcional, E lógico)"
+
+#: ui
+msgid "Connected, not charging"
+msgstr "Conectada, sem carregar"
+
+#: ui
+msgid "Conservation"
+msgstr "Conservação"
+
+#: ui
+msgid "Copy information"
+msgstr "Copiar informações"
+
+#: ui
+msgid "Count reported by the battery"
+msgstr "Contagem informada pela bateria"
+
+#: ui
+msgid "CPU above"
+msgstr "CPU acima de"
+
+#: ui
+msgid "CPU above {} °C"
+msgstr "CPU acima de {} °C"
+
+#: ui
+msgid "CPU energy preference (EPP)"
+msgstr "Preferência de energia da CPU (EPP)"
+
+#: ui
+msgid "CPU temperature"
+msgstr "Temperatura da CPU"
+
+#: ui
+msgid "CPU turbo"
+msgstr "Turbo da CPU"
+
+#: ui
+msgid "CPU very hot"
+msgstr "CPU muito quente"
+
+#: ui
+msgid "CPU within expected range"
+msgstr "CPU dentro do esperado"
+
+#: ui
+msgid "Create a rule, for example: on AC, set performance."
+msgstr "Crie uma regra, por exemplo: na tomada, definir desempenho."
+
+#: ui
+msgid "Create profile"
+msgstr "Criar perfil"
+
+#: ui
+msgid "Create profiles in Rules to combine power, brightness and Fn Lock."
+msgstr "Crie perfis em Regras para combinar energia, brilho e Fn Lock."
+
+#: ui
+msgid "Create rule"
+msgstr "Criar regra"
+
+#: ui
+msgid "Current capacity compared with the factory capacity."
+msgstr "Capacidade atual em relação à capacidade de fábrica."
+
+#: ui
+msgid "Current energy"
+msgstr "Energia atual"
+
+#: ui
+msgid "Dark"
+msgstr "Escuro"
+
+#: ui
+msgid "Days kept in the local database."
+msgstr "Dias guardados no banco local."
+
+#: ui
+msgid "Degrees Celsius"
+msgstr "Graus Celsius"
+
+#: ui
+msgid "Design energy"
+msgstr "Energia de projeto"
+
+#: ui
+msgid "Devices"
+msgstr "Dispositivos"
+
+#: ui
+msgid "Did not respond"
+msgstr "Não respondeu"
+
+#: ui
+msgid "Disconnected"
+msgstr "Desconectado"
+
+#: ui
+msgid "Disk"
+msgstr "Disco"
+
+#: ui
+msgid "E.g.: Performance on AC"
+msgstr "Ex.: Desempenho na tomada"
+
+#: ui
+msgid "E.g.: Travel"
+msgstr "Ex.: Viagem"
+
+#: ui
+msgid "Edit profile"
+msgstr "Editar perfil"
+
+#: ui
+msgid "Edit rule"
+msgstr "Editar regra"
+
+#: ui
+msgid "Enable notifications"
+msgstr "Ativar notificações"
+
+#: ui
+msgid "English"
+msgstr "English"
+
+#: ui
+msgid "F1 to F12 keys without pressing Fn."
+msgstr "Teclas F1 a F12 sem pressionar Fn."
+
+#: ui
+msgid "Fan"
+msgstr "Ventilador"
+
+#: ui
+msgid "Fast"
+msgstr "Rápida"
+
+#: ui
+msgid "Favors speed and responsiveness. Uses more power and runs hotter."
+msgstr "Prioriza velocidade e resposta. Consome mais energia e esquenta mais."
+
+#: ui
+msgid "Fine CPU tuning. Use with care: high values raise temperature and power use."
+msgstr "Ajustes finos da CPU. Use com cuidado: valores altos aumentam temperatura e consumo."
+
+#: ui
+msgid "Fn Lock"
+msgstr "Fn Lock"
+
+#: ui
+msgid "Fn Lock is not available on this machine."
+msgstr "Fn Lock indisponível nesta máquina."
+
+#: ui
+msgid "For 4 hours"
+msgstr "Por 4 horas"
+
+#: ui
+msgid "Full"
+msgstr "Carregada"
+
+#: ui
+msgid "Full energy"
+msgstr "Energia cheia"
+
+#: ui
+msgid "Hardware"
+msgstr "Hardware"
+
+#: ui
+msgid "Health is recorded once a day"
+msgstr "A saúde é registrada uma vez por dia"
+
+#: ui
+msgid "Health trend"
+msgstr "Tendência de saúde"
+
+#: ui
+msgid "Helper is out of date"
+msgstr "Helper desatualizado"
+
+#: ui
+msgid "Helper not installed"
+msgstr "Helper não instalado"
+
+#: ui
+msgid "High temperature"
+msgstr "Temperatura alta"
+
+#: ui
+msgid "History"
+msgstr "Histórico"
+
+#: ui
+msgid "Home"
+msgstr "Início"
+
+#: ui
+msgid "House"
+msgstr "Casa"
+
+#: ui
+msgid "How often to read battery and temperature."
+msgstr "Com que frequência ler bateria e temperatura."
+
+#: ui
+msgid "Icon"
+msgstr "Ícone"
+
+#: ui
+msgid "Information about this machine and the app."
+msgstr "Informações desta máquina e do app."
+
+#: ui
+msgid "Instant consumption in watts"
+msgstr "Consumo instantâneo em watts"
+
+#: ui
+msgid "Interval with the window hidden"
+msgstr "Intervalo com a janela oculta"
+
+#: ui
+msgid "Interval with the window visible"
+msgstr "Intervalo com a janela visível"
+
+#: ui
+msgid "is on AC"
+msgstr "está na tomada"
+
+#: ui
+msgid "is on battery"
+msgstr "está na bateria"
+
+#: ui
+msgid "Keep"
+msgstr "Manter"
+
+#: ui
+msgid "Keep history for"
+msgstr "Manter histórico por"
+
+#: ui
+msgid "Keeps USB ports powered when the notebook is off."
+msgstr "Mantém as portas USB alimentadas quando o notebook está desligado."
+
+#: ui
+msgid "Kernel"
+msgstr "Kernel"
+
+#: ui
+msgid "Keyboard and input"
+msgstr "Teclado e entrada"
+
+#: ui
+msgid "Keyboard backlight"
+msgstr "Backlight do teclado"
+
+#: ui
+msgid "Keyboard backlight is not available on this machine."
+msgstr "Backlight do teclado indisponível nesta máquina."
+
+#: ui
+msgid "Keyboard, camera, screen and charging."
+msgstr "Teclado, câmera, tela e carregamento."
+
+#: ui
+msgid "Language"
+msgstr "Idioma"
+
+#: ui
+msgid "Latest: {}"
+msgstr "Último: {}"
+
+#: ui
+msgid "Leaf"
+msgstr "Folha"
+
+#: ui
+msgid "Less frequent readings to save power."
+msgstr "Leituras mais espaçadas para economizar energia."
+
+#: ui
+msgid "Lets the CPU go above its base frequency under load."
+msgstr "Permite que a CPU ultrapasse a frequência base sob carga."
+
+#: ui
+msgid "Light"
+msgstr "Claro"
+
+#: ui
+msgid "Limits charge to about 80% to preserve the battery."
+msgstr "Limita a carga em cerca de 80% para preservar a bateria."
+
+#: ui
+msgid "Limits the CPU maximum power as a percentage of its maximum."
+msgstr "Limita a potência máxima da CPU em porcentagem do máximo."
+
+#: ui
+msgid "Low battery"
+msgstr "Bateria baixa"
+
+#: ui
+msgid "Lowers clocks and fan speed to gain battery life. Ideal on battery."
+msgstr "Reduz clock e ventilador para ganhar autonomia. Ideal na bateria."
+
+#: ui
+msgid "Manufacturer"
+msgstr "Fabricante"
+
+#: ui
+msgid "Maximum capacity over the days"
+msgstr "Capacidade máxima ao longo dos dias"
+
+#: ui
+msgid "Memory"
+msgstr "Memória"
+
+#: ui
+msgid "Microphone LED (mute)"
+msgstr "LED do microfone (mute)"
+
+#: ui
+msgid "Model"
+msgstr "Modelo"
+
+#: ui
+msgid "Model not identified"
+msgstr "Modelo não identificado"
+
+#: ui
+msgid "Name"
+msgstr "Nome"
+
+#: ui
+msgid "Needs the RustVoltage helper."
+msgstr "Precisa do helper do RustVoltage."
+
+#: ui
+msgid "Negotiated power"
+msgstr "Potência negociada"
+
+#: ui
+msgid "Neither power-profiles-daemon nor platform_profile responded on this machine."
+msgstr "Nem power-profiles-daemon nem platform_profile responderam nesta máquina."
+
+#: ui
+msgid "Network name (SSID)"
+msgstr "Nome da rede (SSID)"
+
+#: ui
+msgid "New profile"
+msgstr "Novo perfil"
+
+#: ui
+msgid "New rule"
+msgstr "Nova regra"
+
+#: ui
+msgid "No battery data for this period"
+msgstr "Sem dados de bateria neste período"
+
+#: ui
+msgid "No battery flow"
+msgstr "Sem fluxo de bateria"
+
+#: ui
+msgid "No condition"
+msgstr "Sem condição"
+
+#: ui
+msgid "No data for this period"
+msgstr "Sem dados neste período"
+
+#: ui
+msgid "No power data for this period"
+msgstr "Sem dados de potência neste período"
+
+#: ui
+msgid "No profile"
+msgstr "Nenhum perfil"
+
+#: ui
+msgid "No profile created."
+msgstr "Nenhum perfil criado."
+
+#: ui
+msgid "No rules yet"
+msgstr "Nenhuma regra ainda"
+
+#: ui
+msgid "No temperature data for this period"
+msgstr "Sem dados de temperatura neste período"
+
+#: ui
+msgid "None"
+msgstr "Nenhuma"
+
+#: ui
+msgid "Notification message"
+msgstr "Mensagem da notificação"
+
+#: ui
+msgid "Notifications"
+msgstr "Notificações"
+
+#: ui
+msgid "Notify"
+msgstr "Notificar"
+
+#: ui
+msgid "notify"
+msgstr "notificar"
+
+#: ui
+msgid "Off"
+msgstr "Desligado"
+
+#: ui
+msgid "On"
+msgstr "Ligado"
+
+#: ui
+msgid "On AC"
+msgstr "Na tomada"
+
+#: ui
+msgid "On battery"
+msgstr "Na bateria"
+
+#: ui
+msgid "Opens without showing the main window."
+msgstr "Abre sem mostrar a janela principal."
+
+#: ui
+msgid "Operating system"
+msgstr "Sistema operacional"
+
+#: ui
+msgid "Option is not available on this machine."
+msgstr "Opção indisponível nesta máquina."
+
+#: ui
+msgid "Performance"
+msgstr "Desempenho"
+
+#: ui
+msgid "Performance cap"
+msgstr "Teto de desempenho"
+
+#: ui
+msgid "Performance cap is not available on this machine."
+msgstr "Teto de desempenho indisponível nesta máquina."
+
+#: ui
+msgid "Português"
+msgstr "Português"
+
+#: ui
+msgid "Power"
+msgstr "Energia"
+
+#: ui
+msgid "Power draw"
+msgstr "Potência"
+
+#: ui
+msgid "Power not reported by the firmware"
+msgstr "Potência não informada pelo firmware"
+
+#: ui
+msgid "Power now"
+msgstr "Potência agora"
+
+#: ui
+msgid "Power profile"
+msgstr "Perfil de energia"
+
+#: ui
+msgid "Power profiles unavailable"
+msgstr "Perfis de energia indisponíveis"
+
+#: ui
+msgid "Power saver"
+msgstr "Economia"
+
+#: ui
+msgid "Privileged helper"
+msgstr "Helper privilegiado"
+
+#: ui
+msgid "Processor"
+msgstr "Processador"
+
+#: ui
+msgid "Quick actions. Changes apply immediately."
+msgstr "Ações rápidas. Mudanças valem na hora."
+
+#: ui
+msgid "Read only"
+msgstr "Somente leitura"
+
+#: ui
+msgid "Read only. Changing the fan mode is not yet safe on this machine."
+msgstr "Somente leitura. Alterar o modo do ventilador ainda não é seguro nesta máquina."
+
+#: ui
+msgid "Refresh and history"
+msgstr "Atualização e histórico"
+
+#: ui
+msgid "Rocket"
+msgstr "Foguete"
+
+#: ui
+msgid "Rule enabled"
+msgstr "Regra habilitada"
+
+#: ui
+msgid "Rules"
+msgstr "Regras"
+
+#: ui
+msgid "Run when the conditions are true."
+msgstr "Executadas quando as condições são verdadeiras."
+
+#: ui
+msgid "Running on battery"
+msgstr "Usando bateria"
+
+#: ui
+msgid "RustVoltage"
+msgstr "RustVoltage"
+
+#: ui
+msgid "Save profile"
+msgstr "Salvar perfil"
+
+#: ui
+msgid "Save rule"
+msgstr "Salvar regra"
+
+#: ui
+msgid "Screen brightness"
+msgstr "Brilho da tela"
+
+#: ui
+msgid "Serial number"
+msgstr "Número de série"
+
+#: ui
+msgid "Set power profile"
+msgstr "Definir perfil de energia"
+
+#: ui
+msgid "set profile {}"
+msgstr "definir perfil {}"
+
+#: ui
+msgid "set {} to {}"
+msgstr "ajustar {} para {}"
+
+#: ui
+msgid "Sets how far and how fast the battery charges. Conservation limits charge to about 80%."
+msgstr "Define quanto a bateria é carregada e quão rápido. Conservação limita a carga em cerca de 80%."
+
+#: ui
+msgid "Settings"
+msgstr "Configurações"
+
+#: ui
+msgid "Shortcuts"
+msgstr "Atalhos"
+
+#: ui
+msgid "Shows fine CPU settings on the Power screen."
+msgstr "Mostra ajustes finos de CPU na tela Energia."
+
+#: ui
+msgid "Standard"
+msgstr "Padrão"
+
+#: ui
+msgid "Start minimized to tray"
+msgstr "Iniciar minimizado na bandeja"
+
+#: ui
+msgid "System"
+msgstr "Sistema"
+
+#: ui
+msgid "System consumption"
+msgstr "Consumo do sistema"
+
+#: ui
+msgid "System warnings when a threshold is crossed."
+msgstr "Avisos do sistema quando um limiar é ultrapassado."
+
+#: ui
+msgid "Tap a profile to apply it."
+msgstr "Toque em um perfil para aplicá-lo."
+
+#: ui
+msgid "Technical details"
+msgstr "Detalhes técnicos"
+
+#: ui
+msgid "Technology"
+msgstr "Tecnologia"
+
+#: ui
+msgid "Temperature"
+msgstr "Temperatura"
+
+#: ui
+msgid "The close button keeps the app running in the tray."
+msgstr "O botão fechar mantém o app em execução na bandeja."
+
+#: ui
+msgid "The negotiated power is below what this notebook needs. Use the original 65 W charger."
+msgstr "A potência negociada está abaixo do ideal para este notebook. Use o carregador original de 65 W."
+
+#: ui
+msgid "Theme"
+msgstr "Tema"
+
+#: ui
+msgid "This CPU does not expose writable EPP."
+msgstr "Esta CPU não expõe EPP para escrita."
+
+#: ui
+msgid "This machine does not expose a charge mode."
+msgstr "Esta máquina não expõe modo de carga."
+
+#: ui
+msgid "Time unavailable"
+msgstr "Tempo indisponível"
+
+#: ui
+msgid "Travel mode"
+msgstr "Modo viagem"
+
+#: ui
+msgid "Travel mode on"
+msgstr "Modo viagem ativo"
+
+#: ui
+msgid "Try again"
+msgstr "Tentar de novo"
+
+#: ui
+msgid "Turbo control is not available on this machine."
+msgstr "Controle de turbo indisponível nesta máquina."
+
+#: ui
+msgid "Turn on advanced mode in Settings to adjust EPP, turbo and performance cap."
+msgstr "Ative o modo avançado em Configurações para ajustar EPP, turbo e teto de desempenho."
+
+#: ui
+msgid "Turns conservation off and charges to 100% before a trip."
+msgstr "Desliga a conservação e carrega até 100% antes de uma viagem."
+
+#: ui
+msgid "Turns the built-in camera on or off."
+msgstr "Liga ou desliga a câmera integrada."
+
+#: ui
+msgid "Unavailable"
+msgstr "Indisponível"
+
+#: ui
+msgid "Unknown"
+msgstr "Desconhecido"
+
+#: ui
+msgid "Unknown state"
+msgstr "Estado desconhecido"
+
+#: ui
+msgid "USB-C charger"
+msgstr "Carregador USB-C"
+
+#: ui
+msgid "User"
+msgstr "Usuário"
+
+#: ui
+msgid "User profiles"
+msgstr "Perfis do usuário"
+
+#: ui
+msgid "Value, e.g.: performance, on, 80"
+msgstr "Valor, ex.: performance, on, 80"
+
+#: ui
+msgid "Versions"
+msgstr "Versões"
+
+#: ui
+msgid "Voltage"
+msgstr "Tensão"
+
+#: ui
+msgid "Warns when the battery passes this many cycles."
+msgstr "Avisa quando a bateria passar deste número de ciclos."
+
+#: ui
+msgid "Weak charger"
+msgstr "Carregador fraco"
+
+#: ui
+msgid "When {} and {}, then {}."
+msgstr "Quando {} e {}, então {}."
+
+#: ui
+msgid "When {}, then {}."
+msgstr "Quando {}, então {}."
+
+#: ui
+msgid "Wi-Fi different from"
+msgstr "Wi-Fi diferente de"
+
+#: ui
+msgid "Wi-Fi equal to"
+msgstr "Wi-Fi igual a"
+
+#: ui
+msgid "Wi-Fi is \"{}\""
+msgstr "Wi-Fi é \"{}\""
+
+#: ui
+msgid "Wi-Fi is different from \"{}\""
+msgstr "Wi-Fi é diferente de \"{}\""
+
+#: ui
+msgid "{} h {} min"
+msgstr "{} h {} min"
+
+#: ui
+msgid "{} min"
+msgstr "{} min"
+
+#: ui
+msgid "{} samples in this period"
+msgstr "{} amostras no período"
+
+#: ui
+msgid "{} · maximum {} W"
+msgstr "{} · máximo {} W"

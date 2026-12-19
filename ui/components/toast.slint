@@ -1,0 +1,68 @@
+// Notificação flutuante (snackbar). Recebe `message`, `kind` e `serial` do Rust:
+// cada mudança de `serial` mostra a mensagem por alguns segundos.
+import { Theme } from "../theme.slint";
+import { ToastKind } from "../contract.slint";
+
+export component Toast inherits Rectangle {
+    in property <string> message;
+    in property <ToastKind> kind: ToastKind.info;
+    in property <int> serial: 0;
+    property <bool> shown: false;
+
+    property <color> tint: root.kind == ToastKind.error ? Theme.danger
+        : (root.kind == ToastKind.success ? Theme.success
+        : (root.kind == ToastKind.warning ? Theme.warning : Theme.info));
+
+    changed serial => {
+        root.shown = root.message != "";
+        hide-timer.restart();
+    }
+
+    hide-timer := Timer {
+        interval: 4s;
+        running: false;
+        triggered => {
+            root.shown = false;
+            self.running = false;
+        }
+    }
+
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.anim-normal; }
+    visible: root.opacity > 0;
+    background: Theme.surface-elevated;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: root.tint.transparentize(0.5);
+    drop-shadow-blur: 18px;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-offset-y: 6px;
+    // Tamanho pelo conteúdo (sem isso o toast ocupa a janela inteira).
+    width: min(520px, max(280px, row.preferred-width));
+    height: row.preferred-height;
+
+    row := HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+        Rectangle {
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+
+            background: root.tint;
+        }
+        Text {
+            text: root.message;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.shown = false; }
+    }
+}

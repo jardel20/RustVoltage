@@ -1,0 +1,101 @@
+// Tela Histórico: bateria, potência, temperatura e tendência de saúde.
+import { Theme } from "../theme.slint";
+import { AppState } from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { SegmentedControl } from "../components/segmented-control.slint";
+import { LineChart } from "../components/line-chart.slint";
+import { PageHeader } from "../components/page-header.slint";
+
+export component HistoryPage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    property <int> range-index: AppState.history.range == "7d" ? 1
+        : (AppState.history.range == "30d" ? 2 : 0);
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("History");
+                subtitle: @tr("{} samples in this period", AppState.history.samples);
+
+                SegmentedControl {
+                    width: 240px;
+                    options: [@tr("24 h"), @tr("7 days"), @tr("30 days")];
+                    current: root.range-index;
+                    picked(index) => {
+                        AppState.history-range-changed(index == 0 ? "24h" : (index == 1 ? "7d" : "30d"));
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 20px;
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Battery");
+                    subtitle: @tr("Charge in percent");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/battery-charging.svg");
+                    LineChart {
+                        series: AppState.history.battery;
+                        tint: Theme.success;
+                        empty-text: @tr("No battery data for this period");
+                    }
+                }
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Power draw");
+                    subtitle: @tr("Instant consumption in watts");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/gauge.svg");
+                    LineChart {
+                        series: AppState.history.power;
+                        tint: Theme.accent;
+                        empty-text: @tr("No power data for this period");
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 20px;
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("CPU temperature");
+                    subtitle: @tr("Degrees Celsius");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/thermometer.svg");
+                    LineChart {
+                        series: AppState.history.temperature;
+                        tint: Theme.warning;
+                        empty-text: @tr("No temperature data for this period");
+                    }
+                }
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Health trend");
+                    subtitle: @tr("Maximum capacity over the days");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/heartbeat.svg");
+                    LineChart {
+                        series: AppState.history.health;
+                        tint: Theme.info;
+                        empty-text: @tr("Health is recorded once a day");
+                    }
+                }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}

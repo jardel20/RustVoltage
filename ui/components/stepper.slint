@@ -1,0 +1,68 @@
+// Contador com botões − e +. `value` é somente entrada; emite `changed(novo_valor)`.
+import { Theme } from "../theme.slint";
+
+component StepButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> is-enabled: true;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background: !root.is-enabled ? Theme.surface-sunken : (touch.pressed ? Theme.surface-pressed : (touch.has-hover ? Theme.surface-hover : Theme.surface-sunken));
+    border-width: 1px;
+    border-color: Theme.border;
+    opacity: root.is-enabled ? 1 : 0.4;
+
+    Text {
+        text: root.glyph;
+        color: Theme.text;
+        font-size: 16px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.is-enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Stepper inherits Rectangle {
+    in property <int> value: 0;
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in property <int> step: 1;
+    in property <string> suffix: "";
+    in property <bool> is-enabled: true;
+    callback changed(int);
+
+    height: 30px;
+    min-width: 120px;
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        StepButton {
+            glyph: "−";
+            is-enabled: root.is-enabled && root.value > root.minimum;
+            clicked => { root.changed(max(root.minimum, root.value - root.step)); }
+        }
+        Text {
+            width: 64px;
+            text: "\{root.value}\{root.suffix}";
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        StepButton {
+            glyph: "+";
+            is-enabled: root.is-enabled && root.value < root.maximum;
+            clicked => { root.changed(min(root.maximum, root.value + root.step)); }
+        }
+    }
+}

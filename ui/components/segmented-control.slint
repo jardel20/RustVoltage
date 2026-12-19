@@ -1,0 +1,53 @@
+// Seletor segmentado: um valor entre várias opções. `current` é somente entrada;
+// o clique emite `picked(índice)` e o Rust confirma atualizando `current`.
+import { Theme } from "../theme.slint";
+
+export component SegmentedControl inherits Rectangle {
+    in property <[string]> options;
+    in property <int> current: 0;
+    in property <bool> is-enabled: true;
+    callback picked(int);
+
+    height: 38px;
+    min-width: 120px;
+    border-radius: 19px;
+    background: Theme.surface-sunken;
+    border-width: 1px;
+    border-color: Theme.border;
+    opacity: root.is-enabled ? 1 : 0.45;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+
+        for option[index] in root.options : Rectangle {
+            horizontal-stretch: 1;
+            min-width: seg-label.preferred-width + 20px;
+            border-radius: 16px;
+            background: index == root.current ? Theme.surface : (seg-touch.has-hover && root.is-enabled ? Theme.surface-hover : transparent);
+            drop-shadow-blur: index == root.current && !Theme.dark ? 5px : 0px;
+            drop-shadow-color: Theme.shadow;
+            drop-shadow-offset-y: 1px;
+            animate background { duration: Theme.anim-fast; }
+
+            seg-label := Text {
+                text: option;
+                color: index == root.current ? Theme.text : Theme.text-secondary;
+                font-size: Theme.font-small;
+                font-weight: index == root.current ? 600 : 400;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+                x: 4px;
+                width: parent.width - 8px;
+                animate color { duration: Theme.anim-fast; }
+            }
+
+            seg-touch := TouchArea {
+                enabled: root.is-enabled;
+                mouse-cursor: pointer;
+                clicked => { root.picked(index); }
+            }
+        }
+    }
+}

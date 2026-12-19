@@ -1,0 +1,170 @@
+// Barra lateral recolhível: ícone + rótulo, recolhe para só ícones.
+import { Theme } from "../theme.slint";
+import { Page } from "../contract.slint";
+
+// Item individual da navegação.
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <image> icon-selected;
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <bool> expanded: true;
+    callback clicked();
+
+    height: 42px;
+    border-radius: Theme.radius-s;
+    background: root.selected ? Theme.accent-soft : (nav-touch.has-hover ? Theme.surface-hover : transparent);
+    animate background { duration: Theme.anim-fast; }
+
+    HorizontalLayout {
+        padding-left: root.expanded ? 12px : 0px;
+        spacing: 12px;
+        alignment: root.expanded ? start : center;
+
+        VerticalLayout { alignment: center; Image {
+            width: 20px;
+            height: 20px;
+            vertical-alignment: center;
+            source: root.selected ? root.icon-selected : root.icon;
+            colorize: root.selected ? Theme.accent : Theme.text-secondary;
+        } }
+        if root.expanded : Text {
+            text: root.label;
+            color: root.selected ? Theme.text : Theme.text-secondary;
+            font-size: Theme.font-body;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            animate color { duration: Theme.anim-fast; }
+        }
+    }
+
+    nav-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SideNav inherits Rectangle {
+    in-out property <bool> expanded: true;
+    in property <Page> current: Page.home;
+    callback page-selected(Page);
+    callback toggle-requested();
+
+    width: root.expanded ? Theme.sidebar-width : Theme.sidebar-collapsed-width;
+    background: Theme.sidebar;
+    animate width { duration: Theme.anim-normal; easing: ease-in-out; }
+
+    // Separador à direita.
+    Rectangle {
+        x: root.width - 1px;
+        width: 1px;
+        height: 100%;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+
+        // Marca e botão de recolher.
+        HorizontalLayout {
+            height: 52px;
+            spacing: 10px;
+            alignment: root.expanded ? start : center;
+
+            VerticalLayout { alignment: center; Image {
+                width: 30px;
+                height: 30px;
+                vertical-alignment: center;
+                source: @image-url("../icons/app/rustvoltage.svg");
+            } }
+            if root.expanded : Text {
+                text: "RustVoltage";
+                color: Theme.text;
+                font-size: Theme.font-subtitle;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        NavItem {
+            icon: @image-url("../icons/phosphor/list.svg");
+            icon-selected: @image-url("../icons/phosphor/list.svg");
+            label: @tr("Collapse menu");
+            expanded: root.expanded;
+            clicked => { root.toggle-requested(); }
+        }
+
+        Rectangle { height: 8px; }
+
+        NavItem {
+            icon: @image-url("../icons/phosphor/house.svg");
+            icon-selected: @image-url("../icons/phosphor/house-fill.svg");
+            label: @tr("Home");
+            expanded: root.expanded;
+            selected: root.current == Page.home;
+            clicked => { root.page-selected(Page.home); }
+        }
+        NavItem {
+            icon: @image-url("../icons/phosphor/battery-charging.svg");
+            icon-selected: @image-url("../icons/phosphor/battery-charging-fill.svg");
+            label: @tr("Battery");
+            expanded: root.expanded;
+            selected: root.current == Page.battery;
+            clicked => { root.page-selected(Page.battery); }
+        }
+        NavItem {
+            icon: @image-url("../icons/phosphor/lightning.svg");
+            icon-selected: @image-url("../icons/phosphor/lightning-fill.svg");
+            label: @tr("Power");
+            expanded: root.expanded;
+            selected: root.current == Page.power;
+            clicked => { root.page-selected(Page.power); }
+        }
+        NavItem {
+            icon: @image-url("../icons/phosphor/keyboard.svg");
+            icon-selected: @image-url("../icons/phosphor/keyboard-fill.svg");
+            label: @tr("Devices");
+            expanded: root.expanded;
+            selected: root.current == Page.devices;
+            clicked => { root.page-selected(Page.devices); }
+        }
+        NavItem {
+            icon: @image-url("../icons/phosphor/chart-line-up.svg");
+            icon-selected: @image-url("../icons/phosphor/chart-line-up-fill.svg");
+            label: @tr("History");
+            expanded: root.expanded;
+            selected: root.current == Page.history;
+            clicked => { root.page-selected(Page.history); }
+        }
+        NavItem {
+            icon: @image-url("../icons/phosphor/flow-arrow.svg");
+            icon-selected: @image-url("../icons/phosphor/flow-arrow-fill.svg");
+            label: @tr("Rules");
+            expanded: root.expanded;
+            selected: root.current == Page.rules;
+            clicked => { root.page-selected(Page.rules); }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        NavItem {
+            icon: @image-url("../icons/phosphor/cpu.svg");
+            icon-selected: @image-url("../icons/phosphor/cpu-fill.svg");
+            label: @tr("System");
+            expanded: root.expanded;
+            selected: root.current == Page.system;
+            clicked => { root.page-selected(Page.system); }
+        }
+        NavItem {
+            icon: @image-url("../icons/phosphor/gear.svg");
+            icon-selected: @image-url("../icons/phosphor/gear-fill.svg");
+            label: @tr("Settings");
+            expanded: root.expanded;
+            selected: root.current == Page.settings;
+            clicked => { root.page-selected(Page.settings); }
+        }
+    }
+}

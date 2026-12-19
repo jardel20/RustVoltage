@@ -1,0 +1,551 @@
+//! Ponte com a UI: converte as mensagens do controlador em structs do Slint.
+//! Roda SOMENTE na thread do laço de eventos (é ali que os `ModelRc` e `SharedString` vivem).
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use rv_core::caps::Capabilities as CapsCore;
+use rv_core::config::{Config, ThemeMode};
+use rv_core::power::PowerProfile as PerfilCore;
+use rv_core::thermal::CPU_PACKAGE_LABEL;
+use rv_core::usbc::ChargerVerdict;
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use crate::controller::Visibilidade;
+use crate::convert::{self, Idioma, SerieTexto, minutos_viagem};
+use crate::model::{Acao, EstadoAcao, EstadoHelper, HistoricoVivo, Janela, MsgUi, Tipo, Vivo};
+use crate::{
+    ActionStates, ActionStatus, AppState, AppWindow, BatteryVm, Capabilities, ChargeState,
+    ChargerVm, DevicesVm, HelperState, HelperVm, HistoryVm, PowerProfile, PowerVm, RuleAction,
+    RuleActionVm, RuleCondition, RuleConditionVm, RuleVm, SensorVm, SeriesVm, SettingsVm, SystemVm,
+    Theme, ThemeMode as UiTema, ToastKind, TravelVm, UserProfileVm,
+};
+
+/// Recursos compartilhados com a thread da UI (fechar para a bandeja, visibilidade).
+#[derive(Clone)]
+pub struct Contexto {
+    pub visibilidade: Arc<Visibilidade>,
+    /// Há bandeja (host SNI) ativa.
+    pub bandeja_ativa: Arc<std::sync::atomic::AtomicBool>,
+    /// Configuração "fechar a janela mantém na bandeja".
+    pub fechar_na_bandeja: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// Quantas leituras completas chegaram à UI (usado pela captura para saber que há dados).
+static VIVOS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+pub fn vivos_aplicados() -> usize {
+    VIVOS.load(Ordering::Relaxed)
+}
+
+pub fn aplicar(ui: &AppWindow, msg: MsgUi, ctx: &Contexto) {
+    match msg {
+        MsgUi::Vivo(v) => {
+            aplicar_vivo(ui, &v);
+            VIVOS.fetch_add(1, Ordering::Relaxed);
+        }
+        MsgUi::Regras(regras) => {
+            let itens: Vec<RuleVm> = regras
+                .iter()
+                .map(|r| regra_vm(&convert::regra_para_ui(r)))
+                .collect();
+            ui.global::<AppState>()
+                .set_rules(ModelRc::new(VecModel::from(itens)));
+        }
+        MsgUi::Perfis { perfis, ativo } => {
+            let itens: Vec<UserProfileVm> = perfis
+                .iter()
+                .map(|p| {
+                    let ativo_agora = ativo.as_deref() == Some(p.id.as_str());
+                    perfil_vm(&convert::perfil_para_ui(p, ativo_agora))
+                })
+                .collect();
+            ui.global::<AppState>()
+                .set_profiles(ModelRc::new(VecModel::from(itens)));
+        }
+        MsgUi::Config(cfg, idioma) => aplicar_config(ui, &cfg, idioma, ctx),
+        MsgUi::Historico(h) => ui.global::<AppState>().set_history(historico_vm(&h)),
+        MsgUi::Toast(tipo, texto) => toast(ui, tipo, &texto),
+        MsgUi::Janela(j) => aplicar_janela(ui, j, ctx),
+    }
+}
+
+fn tipo_toast(t: Tipo) -> ToastKind {
+    match t {
+        Tipo::Sucesso => ToastKind::Success,
+        Tipo::Erro => ToastKind::Error,
+    }
+}
+
+fn toast(ui: &AppWindow, tipo: Tipo, texto: &str) {
+    let app = ui.global::<AppState>();
+    app.set_toast_message(SharedString::from(texto));
+    app.set_toast_kind(tipo_toast(tipo));
+    app.set_toast_serial(app.get_toast_serial() + 1);
+}
+
+fn aplicar_janela(ui: &AppWindow, j: Janela, ctx: &Contexto) {
+    let visivel = ctx.visibilidade.visivel.load(Ordering::Relaxed);
+    match j {
+        Janela::Mostrar => mostrar(ui, true, ctx),
+        Janela::Alternar => mostrar(ui, !visivel, ctx),
+        Janela::Sair => {
+            let _ = slint::quit_event_loop();
+        }
+    }
+}
+
+fn mostrar(ui: &AppWindow, mostrar: bool, ctx: &Contexto) {
+    if mostrar {
+        let _ = ui.show();
+    } else {
+        let _ = ui.hide();
+    }
+    ctx.visibilidade.visivel.store(mostrar, Ordering::Relaxed);
+    ctx.visibilidade.acordar.notify_one();
+}
+
+fn aplicar_config(ui: &AppWindow, cfg: &Config, idioma: Idioma, ctx: &Contexto) {
+    let tema = match cfg.theme {
+        ThemeMode::System => UiTema::System,
+        ThemeMode::Light => UiTema::Light,
+        ThemeMode::Dark => UiTema::Dark,
+    };
+    ui.global::<Theme>().set_mode(tema);
+    // A seleção de idioma precisa do contexto Slint: só funciona depois de criar a janela.
+    let _ = slint::select_bundled_translation(idioma.codigo_slint());
+    ctx.fechar_na_bandeja
+        .store(cfg.close_to_tray, Ordering::Relaxed);
+
+    let n = &cfg.notifications;
+    let ajustes = SettingsVm {
+        theme: SharedString::from(match cfg.theme {
+            ThemeMode::System => "system",
+            ThemeMode::Light => "light",
+            ThemeMode::Dark => "dark",
+        }),
+        language: SharedString::from(match cfg.language.as_str() {
+            "pt_BR" => "pt-BR",
+            "en" => "en",
+            _ => "system",
+        }),
+        advanced: cfg.advanced_mode,
+        start_minimized: cfg.start_minimized_to_tray,
+        close_to_tray: cfg.close_to_tray,
+        refresh_visible_s: cfg.poll_visible_secs as i32,
+        refresh_hidden_s: cfg.poll_hidden_secs as i32,
+        history_days: cfg.history_retention_days as i32,
+        notify_enabled: n.enabled,
+        notify_low_battery: i32::from(n.battery_low_percent),
+        notify_high_temp: n.temp_high_celsius.round() as i32,
+        notify_weak_charger: n.weak_charger_below_w.round() as i32,
+        notify_cycles: n.cycles_warn_above as i32,
+    };
+    ui.global::<AppState>().set_settings(ajustes);
+}
+
+fn aplicar_vivo(ui: &AppWindow, v: &Vivo) {
+    let app = ui.global::<AppState>();
+    let caps = &v.caps;
+    let c = caps_vm(caps, v.wifi);
+    app.set_caps(c);
+    app.set_helper(helper_vm(v));
+
+    let bateria = v.snapshot.battery.as_ref();
+    let agora = agora_unix();
+    let viagem = v.helper.viagem_ate;
+    let travel = TravelVm {
+        active: viagem != 0,
+        until_full: viagem == u64::MAX,
+        minutes_left: if viagem == 0 || viagem == u64::MAX {
+            -1
+        } else {
+            minutos_viagem(viagem, agora)
+        },
+    };
+    let conservacao = match bateria.and_then(|b| b.charge_type.as_deref()) {
+        Some(modo) => modo == "Long_Life",
+        None => bateria.and_then(|b| b.conservation_mode).unwrap_or(false),
+    };
+    app.set_battery(match bateria {
+        Some(b) => BatteryVm {
+            percent: b.percent.round() as i32,
+            state: estado_bateria(b.status),
+            minutes_remaining: b.time_remaining_min.map_or(-1, |m| m as i32),
+            health_percent: b.health_percent,
+            cycles: b.cycle_count.map_or(-1, |c| c as i32),
+            energy_now_wh: b.energy_now_wh,
+            energy_full_wh: b.energy_full_wh,
+            energy_design_wh: b.energy_full_design_wh,
+            power_w: b.power_w.abs(),
+            voltage_v: b.voltage_v,
+            technology: SharedString::from(b.technology.as_str()),
+            manufacturer: SharedString::from(b.manufacturer.as_str()),
+            model: SharedString::from(b.model.as_str()),
+            serial: SharedString::from(b.serial.as_str()),
+            charge_mode: SharedString::from(b.charge_type.clone().unwrap_or_default()),
+            conservation_on: conservacao,
+            travel,
+        },
+        None => BatteryVm {
+            state: ChargeState::Unknown,
+            minutes_remaining: -1,
+            cycles: -1,
+            charge_mode: SharedString::default(),
+            travel,
+            ..Default::default()
+        },
+    });
+
+    let portas_online: Vec<&rv_core::usbc::UsbcPort> =
+        v.snapshot.usbc.iter().filter(|p| p.online).collect();
+    let conectado = !portas_online.is_empty() || bateria.is_some_and(|b| b.ac_online);
+    let potencia = portas_online
+        .iter()
+        .map(|p| p.power_w)
+        .fold(0.0_f32, f32::max);
+    let porta = v
+        .snapshot
+        .usbc
+        .iter()
+        .position(|p| p.online)
+        .map(|i| format!("USB-C {i}"))
+        .unwrap_or_default();
+    app.set_charger(ChargerVm {
+        connected: conectado,
+        negotiated_w: potencia,
+        max_w: 0.0,
+        // Só `Weak` e `Ok` trazem potência informada; `Unknown` (UCSI sem tensão/corrente)
+        // não pode virar "0 W" nem "Carregamento adequado".
+        weak: v.veredito == ChargerVerdict::Weak,
+        adequate: v.veredito == ChargerVerdict::Ok,
+        power_known: matches!(v.veredito, ChargerVerdict::Weak | ChargerVerdict::Ok),
+        port: SharedString::from(porta),
+    });
+
+    let snap = &v.snapshot;
+    let cpu = &snap.cpu;
+    app.set_power(PowerVm {
+        profile: match v.perfil {
+            Some(PerfilCore::PowerSaver) => PowerProfile::Economy,
+            Some(PerfilCore::Performance) => PowerProfile::Performance,
+            _ => PowerProfile::Balanced,
+        },
+        epp: SharedString::from(cpu.epp.clone().unwrap_or_default()),
+        epp_options: ModelRc::new(VecModel::from(
+            cpu.epp_available
+                .iter()
+                .map(|s| SharedString::from(s.as_str()))
+                .collect::<Vec<_>>(),
+        )),
+        turbo_on: cpu.no_turbo.is_some_and(|nt| !nt),
+        perf_cap_percent: i32::from(cpu.max_perf_pct.unwrap_or(100)),
+    });
+
+    let d = &v.dispositivos;
+    let brilho = snap
+        .display
+        .as_ref()
+        .filter(|b| b.max > 0)
+        .map_or(0, |b| (b.current * 100 / b.max).min(100) as i32);
+    app.set_devices(DevicesVm {
+        fn_lock: d.fn_lock.unwrap_or(false),
+        camera_on: d.camera.unwrap_or(false),
+        usb_charging_on: d.usb_charging.unwrap_or(false),
+        fan_mode: SharedString::from(match d.fan_mode {
+            Some(n) => format!("Modo {n} (somente leitura)"),
+            None => "Indisponível".into(),
+        }),
+        kbd_backlight: snap.kbd.as_ref().map_or(0, |k| k.current as i32),
+        kbd_backlight_max: snap.kbd.as_ref().map_or(0, |k| k.max as i32),
+        brightness_percent: brilho,
+        mic_mute_led_on: d.mic_mute_led.unwrap_or(false),
+    });
+
+    let sistema = &v.sistema;
+    let versao_helper = if v.helper.estado == EstadoHelper::Ok || !v.helper.versao.is_empty() {
+        v.helper.versao.clone()
+    } else {
+        String::new()
+    };
+    app.set_system(SystemVm {
+        model: SharedString::from(if sistema.product_version.is_empty() {
+            sistema.product_name.as_str()
+        } else {
+            sistema.product_version.as_str()
+        }),
+        bios_version: SharedString::from(sistema.bios_version.as_str()),
+        cpu: SharedString::from(sistema.cpu_model.as_str()),
+        memory: SharedString::from(format!(
+            "{} GB",
+            (sistema.memory_total_mb as f64 / 1024.0).round() as u64
+        )),
+        disks: ModelRc::new(VecModel::from(
+            sistema
+                .disks
+                .iter()
+                .map(|d| {
+                    SharedString::from(format!("{} {} · {:.0} GB", d.name, d.model, d.size_gb))
+                })
+                .collect::<Vec<_>>(),
+        )),
+        kernel: SharedString::from(sistema.kernel.as_str()),
+        os: SharedString::from(sistema.os_pretty_name.as_str()),
+        hostname: SharedString::from(sistema.hostname.as_str()),
+        app_version: SharedString::from(env!("CARGO_PKG_VERSION")),
+        helper_version: SharedString::from(versao_helper),
+    });
+
+    let mut sensores: Vec<SensorVm> = snap
+        .sensors
+        .iter()
+        .map(|s| SensorVm {
+            name: SharedString::from(s.label.as_str()),
+            celsius: s.celsius,
+            valid: true,
+        })
+        .collect();
+    // O Início usa o primeiro sensor como temperatura principal: o pacote da CPU vai na frente.
+    if let Some(i) = sensores.iter().position(|s| s.name == CPU_PACKAGE_LABEL) {
+        let cpu = sensores.remove(i);
+        sensores.insert(0, cpu);
+    }
+    if sensores.is_empty() {
+        sensores.push(SensorVm {
+            name: SharedString::from("CPU"),
+            celsius: 0.0,
+            valid: false,
+        });
+    }
+    app.set_sensors(ModelRc::new(VecModel::from(sensores)));
+
+    app.set_actions(acoes_vm(&v.acoes));
+}
+
+fn helper_vm(v: &Vivo) -> HelperVm {
+    HelperVm {
+        version: SharedString::from(v.helper.versao.as_str()),
+        state: match v.helper.estado {
+            EstadoHelper::Ok => HelperState::Ok,
+            EstadoHelper::Ausente => HelperState::Missing,
+            EstadoHelper::Desatualizado => HelperState::Outdated,
+            EstadoHelper::Erro => HelperState::Error,
+        },
+        message: SharedString::from(v.helper.mensagem.as_str()),
+    }
+}
+
+fn caps_vm(c: &CapsCore, wifi: bool) -> Capabilities {
+    Capabilities {
+        charge_type_selector: !c.charge_types.is_empty(),
+        conservation_toggle: c.conservation_mode,
+        platform_profile: !c.platform_profiles.is_empty(),
+        power_profiles_daemon: c.power_profiles_daemon,
+        epp: !c.cpu_epp.is_empty(),
+        turbo: c.intel_pstate,
+        perf_cap: c.intel_pstate,
+        fn_lock: c.fn_lock,
+        camera: c.camera_power,
+        usb_charging: c.usb_charging,
+        fan_mode: c.fan_mode,
+        kbd_backlight: c.kbd_backlight,
+        brightness: c.display_backlight.is_some(),
+        mic_mute_led: c.micmute_led,
+        charger_ucsi: c.usbc_ports > 0,
+        wifi,
+    }
+}
+
+fn estado_bateria(s: rv_core::battery::ChargeStatus) -> ChargeState {
+    use rv_core::battery::ChargeStatus as S;
+    match s {
+        S::Charging => ChargeState::Charging,
+        S::Discharging => ChargeState::Discharging,
+        S::Full => ChargeState::Full,
+        S::NotCharging => ChargeState::NotCharging,
+        S::Unknown => ChargeState::Unknown,
+    }
+}
+
+fn estado_acao(e: &EstadoAcao) -> ActionStatus {
+    ActionStatus {
+        busy: e.busy,
+        error: SharedString::from(e.erro.as_str()),
+    }
+}
+
+fn acoes_vm(v: &[EstadoAcao]) -> ActionStates {
+    let por = |a: Acao| v.get(a.indice()).map(estado_acao).unwrap_or_default();
+    ActionStates {
+        charge_mode: por(Acao::ChargeMode),
+        conservation: por(Acao::Conservation),
+        travel: por(Acao::Travel),
+        power_profile: por(Acao::PowerProfile),
+        epp: por(Acao::Epp),
+        turbo: por(Acao::Turbo),
+        perf_cap: por(Acao::PerfCap),
+        fn_lock: por(Acao::FnLock),
+        camera: por(Acao::Camera),
+        usb_charging: por(Acao::UsbCharging),
+        kbd_backlight: por(Acao::KbdBacklight),
+        brightness: por(Acao::Brightness),
+        rule_save: por(Acao::RuleSave),
+        profile_save: por(Acao::ProfileSave),
+        settings: por(Acao::Settings),
+    }
+}
+
+fn serie_vm(s: &SerieTexto) -> SeriesVm {
+    SeriesVm {
+        has_data: s.tem_dados,
+        line_commands: SharedString::from(s.linha.as_str()),
+        area_commands: SharedString::from(s.area.as_str()),
+        top_label: SharedString::from(s.topo.as_str()),
+        mid_label: SharedString::from(s.meio.as_str()),
+        bottom_label: SharedString::from(s.base.as_str()),
+        start_label: SharedString::from(s.inicio.as_str()),
+        end_label: SharedString::from(s.fim.as_str()),
+        last_value: SharedString::from(s.ultimo.as_str()),
+    }
+}
+
+fn historico_vm(h: &HistoricoVivo) -> HistoryVm {
+    HistoryVm {
+        range: SharedString::from(h.faixa.as_str()),
+        battery: serie_vm(&h.bateria),
+        power: serie_vm(&h.potencia),
+        temperature: serie_vm(&h.temperatura),
+        health: serie_vm(&h.saude),
+        samples: h.amostras,
+    }
+}
+
+fn condicao_kind(s: &str) -> RuleCondition {
+    match s {
+        "on-ac" => RuleCondition::OnAc,
+        "on-battery" => RuleCondition::OnBattery,
+        "battery-below" => RuleCondition::BatteryBelow,
+        "battery-above" => RuleCondition::BatteryAbove,
+        "wifi-same" => RuleCondition::WifiSame,
+        "wifi-different" => RuleCondition::WifiDifferent,
+        "cpu-above" => RuleCondition::CpuAbove,
+        _ => RuleCondition::None,
+    }
+}
+
+fn acao_kind(s: &str) -> RuleAction {
+    match s {
+        "set-profile" => RuleAction::SetProfile,
+        "apply-profile" => RuleAction::ApplyProfile,
+        "set-setting" => RuleAction::SetSetting,
+        "notify" => RuleAction::Notify,
+        _ => RuleAction::None,
+    }
+}
+
+fn regra_vm(r: &convert::RegraUi) -> RuleVm {
+    let cond = |c: &convert::CondUi| RuleConditionVm {
+        kind: condicao_kind(&c.kind),
+        number: c.number,
+        text: SharedString::from(c.text.as_str()),
+    };
+    RuleVm {
+        id: SharedString::from(r.id.as_str()),
+        name: SharedString::from(r.name.as_str()),
+        enabled: r.enabled,
+        cond_a: cond(&r.cond_a),
+        cond_b: cond(&r.cond_b),
+        action: RuleActionVm {
+            kind: acao_kind(&r.acao.kind),
+            text: SharedString::from(r.acao.text.as_str()),
+            value: SharedString::from(r.acao.value.as_str()),
+        },
+    }
+}
+
+fn perfil_vm(p: &convert::PerfilUi) -> UserProfileVm {
+    UserProfileVm {
+        id: SharedString::from(p.id.as_str()),
+        name: SharedString::from(p.name.as_str()),
+        icon: SharedString::from(p.icon.as_str()),
+        power: match p.power {
+            PerfilCore::PowerSaver => PowerProfile::Economy,
+            PerfilCore::Balanced => PowerProfile::Balanced,
+            PerfilCore::Performance => PowerProfile::Performance,
+        },
+        brightness_percent: p.brilho,
+        backlight: p.backlight,
+        fn_lock: p.fn_lock,
+        epp: SharedString::from(p.epp.as_str()),
+        active: p.active,
+    }
+}
+
+/// Converte a regra que a UI montou (struct Slint) em `RegraUi`, sem tipos Slint.
+pub fn regra_de_vm(r: &RuleVm) -> convert::RegraUi {
+    let cond = |c: &RuleConditionVm| convert::CondUi {
+        kind: condicao_nome(c.kind).into(),
+        number: c.number,
+        text: c.text.to_string(),
+    };
+    convert::RegraUi {
+        id: r.id.to_string(),
+        name: r.name.to_string(),
+        enabled: r.enabled,
+        cond_a: cond(&r.cond_a),
+        cond_b: cond(&r.cond_b),
+        acao: convert::AcaoUi {
+            kind: acao_nome(r.action.kind).into(),
+            text: r.action.text.to_string(),
+            value: r.action.value.to_string(),
+        },
+    }
+}
+
+fn condicao_nome(k: RuleCondition) -> &'static str {
+    match k {
+        RuleCondition::None => "none",
+        RuleCondition::OnAc => "on-ac",
+        RuleCondition::OnBattery => "on-battery",
+        RuleCondition::BatteryBelow => "battery-below",
+        RuleCondition::BatteryAbove => "battery-above",
+        RuleCondition::WifiSame => "wifi-same",
+        RuleCondition::WifiDifferent => "wifi-different",
+        RuleCondition::CpuAbove => "cpu-above",
+    }
+}
+
+fn acao_nome(k: RuleAction) -> &'static str {
+    match k {
+        RuleAction::None => "none",
+        RuleAction::SetProfile => "set-profile",
+        RuleAction::SetSetting => "set-setting",
+        RuleAction::ApplyProfile => "apply-profile",
+        RuleAction::Notify => "notify",
+    }
+}
+
+/// Converte o perfil que a UI montou em `PerfilUi`.
+pub fn perfil_de_vm(p: &UserProfileVm) -> convert::PerfilUi {
+    convert::PerfilUi {
+        id: p.id.to_string(),
+        name: p.name.to_string(),
+        icon: p.icon.to_string(),
+        power: match p.power {
+            PowerProfile::Economy => PerfilCore::PowerSaver,
+            PowerProfile::Balanced => PerfilCore::Balanced,
+            PowerProfile::Performance => PerfilCore::Performance,
+        },
+        brilho: p.brightness_percent,
+        backlight: p.backlight,
+        fn_lock: p.fn_lock,
+        epp: p.epp.to_string(),
+        active: p.active,
+    }
+}
+
+fn agora_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}

@@ -1,0 +1,20 @@
+// Barra de progresso horizontal. `value` de 0 a 100.
+import { Theme } from "../theme.slint";
+
+export component ProgressBar inherits Rectangle {
+    in property <float> value: 0;
+    in property <color> tint: Theme.success;
+
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.dark ? #2a303c : #e4e7ec;
+
+    Rectangle {
+        x: 0px;
+        width: parent.width * max(0, min(100, root.value)) / 100;
+        height: 100%;
+        border-radius: 4px;
+        background: root.tint;
+        animate width { duration: Theme.anim-slow; easing: ease-out; }
+    }
+}

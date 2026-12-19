@@ -1,0 +1,23 @@
+// Selo pequeno de status (ex.: "Ativo", "Em breve", "Recomendado").
+import { Theme } from "../theme.slint";
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.info;
+
+    height: 22px;
+    width: label.preferred-width + 20px;
+    border-radius: 11px;
+    background: root.tint.transparentize(Theme.dark ? 0.78 : 0.84);
+
+    label := Text {
+        x: 10px;
+        width: self.preferred-width;
+        height: parent.height;
+        text: root.text;
+        color: root.tint;
+        font-size: Theme.font-caption;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}

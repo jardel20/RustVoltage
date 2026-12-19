@@ -1,0 +1,228 @@
+// Tela Energia: perfis (economia/equilibrado/desempenho) e ajustes avançados de CPU.
+import { Theme } from "../theme.slint";
+import { AppState, HelperState, PowerProfile, ToastKind } from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { ToggleRow } from "../components/toggle-row.slint";
+import { StyledSlider } from "../components/slider.slint";
+import { Chip } from "../components/chip.slint";
+import { Banner } from "../components/banner.slint";
+import { EmptyState } from "../components/empty-state.slint";
+import { PageHeader } from "../components/page-header.slint";
+import { Labels } from "../labels.slint";
+
+// Opção de perfil de energia em forma de cartão selecionável.
+component ProfileOption inherits Rectangle {
+    in property <PowerProfile> profile;
+    in property <PowerProfile> current;
+    in property <image> icon;
+    in property <bool> is-enabled: true;
+    in property <bool> busy: false;
+    callback picked(PowerProfile);
+
+    property <bool> selected: root.profile == root.current;
+
+    horizontal-stretch: 1;
+    min-height: 120px;
+    border-radius: Theme.radius-m;
+    background: root.selected ? Theme.accent-soft : (opt-touch.has-hover && root.is-enabled ? Theme.surface-hover : Theme.surface-sunken);
+    border-width: root.selected ? 1.5px : 1px;
+    border-color: root.selected ? Theme.accent : Theme.border;
+    opacity: root.is-enabled ? 1 : 0.45;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout { alignment: center; Image {
+                width: 22px;
+                height: 22px;
+                source: root.icon;
+                colorize: root.selected ? Theme.accent : Theme.text-secondary;
+            } }
+            Text {
+                text: Labels.profile-name(root.profile);
+                color: Theme.text;
+                font-size: Theme.font-subtitle;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if root.selected : Text {
+                text: root.busy ? @tr("Applying…") : @tr("Active");
+                color: Theme.accent;
+                font-size: Theme.font-small;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            text: Labels.profile-description(root.profile);
+            color: Theme.text-secondary;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+    }
+
+    opt-touch := TouchArea {
+        enabled: root.is-enabled && !root.busy;
+        mouse-cursor: pointer;
+        clicked => { root.picked(root.profile); }
+    }
+}
+
+export component PowerPage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    property <bool> profiles-supported: AppState.caps.platform-profile || AppState.caps.power-profiles-daemon;
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("Power");
+                subtitle: @tr("Choose how the notebook balances battery life and performance.");
+            }
+
+            if !root.profiles-supported : Banner {
+                kind: ToastKind.warning;
+                icon: @image-url("../icons/phosphor/warning.svg");
+                title: @tr("Power profiles unavailable");
+                message: @tr("Neither power-profiles-daemon nor platform_profile responded on this machine.");
+            }
+
+            HorizontalLayout {
+                spacing: 16px;
+                ProfileOption {
+                    profile: PowerProfile.economy;
+                    current: AppState.power.profile;
+                    icon: @image-url("../icons/phosphor/leaf.svg");
+                    is-enabled: root.profiles-supported;
+                    busy: AppState.actions.power-profile.busy;
+                    picked(p) => { AppState.set-power-profile(p); }
+                }
+                ProfileOption {
+                    profile: PowerProfile.balanced;
+                    current: AppState.power.profile;
+                    icon: @image-url("../icons/phosphor/scales.svg");
+                    is-enabled: root.profiles-supported;
+                    busy: AppState.actions.power-profile.busy;
+                    picked(p) => { AppState.set-power-profile(p); }
+                }
+                ProfileOption {
+                    profile: PowerProfile.performance;
+                    current: AppState.power.profile;
+                    icon: @image-url("../icons/phosphor/rocket.svg");
+                    is-enabled: root.profiles-supported;
+                    busy: AppState.actions.power-profile.busy;
+                    picked(p) => { AppState.set-power-profile(p); }
+                }
+            }
+
+            if !AppState.settings.advanced : Card {
+                title: @tr("Advanced settings");
+                subtitle: @tr("Turn on advanced mode in Settings to adjust EPP, turbo and performance cap.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/sliders-horizontal.svg");
+            }
+
+            if AppState.settings.advanced : Card {
+                title: @tr("Advanced");
+                subtitle: @tr("Fine CPU tuning. Use with care: high values raise temperature and power use.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/cpu.svg");
+
+                if AppState.caps.epp : VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: @tr("CPU energy preference (EPP)");
+                        color: Theme.text;
+                        font-size: Theme.font-small;
+                        font-weight: 600;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for option in AppState.power.epp-options : Chip {
+                            text: option;
+                            selected: option == AppState.power.epp;
+                            is-enabled: !AppState.actions.epp.busy && AppState.helper.state == HelperState.ok;
+                            clicked => { AppState.set-epp(option); }
+                        }
+                    }
+                    if AppState.actions.epp.error != "" : Text {
+                        text: AppState.actions.epp.error;
+                        color: Theme.danger;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                }
+                if !AppState.caps.epp : ToggleRow {
+                    icon: @image-url("../icons/phosphor/cpu.svg");
+                    title: @tr("CPU energy preference (EPP)");
+                    checked: false;
+                    unavailable: @tr("This CPU does not expose writable EPP.");
+                }
+
+                if AppState.caps.turbo : ToggleRow {
+                    icon: @image-url("../icons/phosphor/lightning.svg");
+                    title: @tr("CPU turbo");
+                    description: @tr("Lets the CPU go above its base frequency under load.");
+                    checked: AppState.power.turbo-on;
+                    busy: AppState.actions.turbo.busy;
+                    unavailable: AppState.helper.state == HelperState.ok ? "" : @tr("Needs the RustVoltage helper.");
+                    error: AppState.actions.turbo.error;
+                    toggled(v) => { AppState.set-turbo(v); }
+                }
+                if !AppState.caps.turbo : ToggleRow {
+                    icon: @image-url("../icons/phosphor/lightning.svg");
+                    title: @tr("CPU turbo");
+                    checked: false;
+                    unavailable: @tr("Turbo control is not available on this machine.");
+                }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: @tr("Performance cap");
+                        color: Theme.text;
+                        font-size: Theme.font-small;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: @tr("Limits the CPU maximum power as a percentage of its maximum.");
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-caption;
+                    }
+                    StyledSlider {
+                        value: AppState.power.perf-cap-percent;
+                        minimum: 10;
+                        maximum: 100;
+                        suffix: "%";
+                        is-enabled: AppState.caps.perf-cap && !AppState.actions.perf-cap.busy && AppState.helper.state == HelperState.ok;
+                        committed(v) => { AppState.set-perf-cap(round(v)); }
+                    }
+                    if !AppState.caps.perf-cap : Text {
+                        text: @tr("Performance cap is not available on this machine.");
+                        color: Theme.warning;
+                        font-size: Theme.font-caption;
+                    }
+                }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}

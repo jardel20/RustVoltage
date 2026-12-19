@@ -1,0 +1,10 @@
+[package]
+name = "rv-dbus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+zbus.workspace = true
+serde.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,56 @@
+// Cartão com cantos arredondados, título opcional e conteúdo livre (@children).
+import { Theme } from "../theme.slint";
+
+export component Card inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <length> card-padding: Theme.spacing-m;
+    in property <length> content-spacing: Theme.spacing-s;
+
+    background: Theme.surface;
+    border-radius: Theme.radius-l;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: Theme.dark ? 0px : 14px;
+    drop-shadow-color: Theme.shadow;
+    drop-shadow-offset-y: Theme.dark ? 0px : 3px;
+
+    VerticalLayout {
+        alignment: start;
+        padding: root.card-padding;
+        spacing: root.content-spacing;
+
+        if root.title != "" : HorizontalLayout {
+            vertical-stretch: 0;
+            spacing: Theme.spacing-s;
+            if root.has-icon : VerticalLayout { alignment: start; padding-top: 2px; Image {
+                width: 18px;
+                height: 18px;
+                vertical-alignment: center;
+                source: root.icon;
+                colorize: Theme.text-secondary;
+            } }
+            VerticalLayout {
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.title;
+                    color: Theme.text;
+                    font-size: Theme.font-subtitle;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                if root.subtitle != "" : Text {
+                    text: root.subtitle;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        @children
+    }
+}

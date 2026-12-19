@@ -1,0 +1,7 @@
+# Ativação pelo barramento do sistema. O serviço real é a unidade systemd
+# rustvoltage-helper.service (Type=dbus), que o systemd inicia quando alguém chama o nome.
+[D-BUS Service]
+Name=org.rustvoltage.Helper
+Exec=/bin/false
+User=root
+SystemdService=rustvoltage-helper.service

@@ -1,0 +1,46 @@
+// Chip selecionável (ex.: perfis do usuário). Mostra ícone e texto.
+import { Theme } from "../theme.slint";
+
+export component Chip inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected: false;
+    in property <bool> is-enabled: true;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent : Theme.border-strong;
+    opacity: root.is-enabled ? 1 : 0.45;
+    background: root.selected ? Theme.accent-soft : (touch.has-hover ? Theme.surface-hover : Theme.surface-elevated);
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 8px;
+        alignment: center;
+        VerticalLayout { alignment: center; Image {
+            width: 16px;
+            height: 16px;
+            vertical-alignment: center;
+            source: root.icon;
+            colorize: root.selected ? Theme.accent : Theme.text-secondary;
+        } }
+        Text {
+            text: root.text;
+            color: root.selected ? Theme.text : Theme.text-secondary;
+            font-size: Theme.font-small;
+            font-weight: root.selected ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.is-enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

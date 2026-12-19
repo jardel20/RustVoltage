@@ -1,0 +1,42 @@
+// Linha de informação "rótulo: valor" com separador. Valor selecionável não é necessário.
+import { Theme } from "../theme.slint";
+
+export component InfoRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> is-dim: false;
+
+    min-height: 40px;
+    vertical-stretch: 0;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: 2px;
+            padding-right: 2px;
+            spacing: Theme.spacing-m;
+            alignment: space-between;
+            vertical-stretch: 1;
+            Text {
+                text: root.label;
+                color: Theme.text-secondary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: root.value;
+                color: root.is-dim ? Theme.text-disabled : Theme.text;
+                font-size: Theme.font-small;
+                font-weight: 500;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+                wrap: word-wrap;
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+    }
+}

@@ -1,0 +1,220 @@
+// Tela Início: bateria, perfil, temperatura, potência, carregador, atalhos e perfis do usuário.
+import { Theme } from "../theme.slint";
+import { AppState, HelperState, PowerProfile, ChargeState, ToastKind } from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { ArcGauge } from "../components/arc-gauge.slint";
+import { SegmentedControl } from "../components/segmented-control.slint";
+import { StatTile } from "../components/stat-tile.slint";
+import { Badge } from "../components/badge.slint";
+import { Chip } from "../components/chip.slint";
+import { Banner } from "../components/banner.slint";
+import { PageHeader } from "../components/page-header.slint";
+import { Labels } from "../labels.slint";
+
+export component HomePage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    // Temperatura principal: primeiro sensor de CPU válido, ou o primeiro disponível.
+    property <float> cpu-temp: AppState.sensors.length > 0 ? AppState.sensors[0].celsius : 0;
+    property <bool> cpu-temp-valid: AppState.sensors.length > 0 && AppState.sensors[0].valid;
+    property <string> profile-label: Labels.profile-name(AppState.power.profile);
+    property <int> profile-index: AppState.power.profile == PowerProfile.economy ? 0
+        : (AppState.power.profile == PowerProfile.performance ? 2 : 1);
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("Home");
+                subtitle: AppState.system.model != ""
+                    ? AppState.system.model
+                    : @tr("Model not identified");
+            }
+
+            // Linha principal: bateria, perfil e métricas.
+            HorizontalLayout {
+                spacing: 20px;
+
+                Card {
+                    title: @tr("Battery");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/battery-charging.svg");
+                    min-width: 300px;
+                    horizontal-stretch: 0;
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            alignment: center;
+                        ArcGauge {
+                            value: AppState.battery.percent / 100;
+                            tint: AppState.battery.percent <= 20 ? Theme.danger : Theme.success;
+                            center-text: "\{AppState.battery.percent} %";
+                            sub-text: "\{Labels.charge-state(AppState.battery.state)}\n\{Labels.duration-text(AppState.battery.minutes-remaining)}";
+                        }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 20px;
+
+                    Card {
+                        title: @tr("Power profile");
+                        subtitle: Labels.profile-description(AppState.power.profile);
+                        has-icon: true;
+                        icon: @image-url("../icons/phosphor/lightning.svg");
+                        SegmentedControl {
+                            options: [@tr("Power saver"), @tr("Balanced"), @tr("Performance")];
+                            current: root.profile-index;
+                            is-enabled: AppState.caps.platform-profile || AppState.caps.power-profiles-daemon;
+                            picked(index) => {
+                                AppState.set-power-profile(index == 0 ? PowerProfile.economy
+                                    : (index == 2 ? PowerProfile.performance : PowerProfile.balanced));
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 16px;
+                        StatTile {
+                            icon: @image-url("../icons/phosphor/thermometer.svg");
+                            label: @tr("Temperature");
+                            value: root.cpu-temp-valid ? "\{round(root.cpu-temp)} °C" : @tr("Unavailable");
+                            is-dim: !root.cpu-temp-valid;
+                            tint: root.cpu-temp > 85 ? Theme.danger : (root.cpu-temp > 70 ? Theme.warning : Theme.info);
+                            hint: root.cpu-temp > 85 ? @tr("CPU very hot") : @tr("CPU within expected range");
+                        }
+                        StatTile {
+                            icon: @image-url("../icons/phosphor/gauge.svg");
+                            label: @tr("Power now");
+                            value: "\{round(AppState.battery.power-w * 10) / 10} W";
+                            tint: Theme.accent;
+                            // Sem descarga e sem fluxo: é o consumo/fluxo da bateria, não a entrada do carregador.
+                            hint: AppState.battery.state == ChargeState.discharging ? @tr("System consumption")
+                                : (AppState.battery.power-w < 0.05 ? @tr("No battery flow") : @tr("Charger input"));
+                        }
+                    }
+                }
+            }
+
+            // Carregador USB-C.
+            if AppState.caps.charger-ucsi : Card {
+                title: @tr("USB-C charger");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/plug-charging.svg");
+                HorizontalLayout {
+                    spacing: 24px;
+                    alignment: start;
+                    StatTile {
+                        label: @tr("Negotiated power");
+                        // Sem potência informada (veredito Unknown) não há "0 W" nem máximo: mostra traço e explica.
+                        value: !AppState.charger.connected ? @tr("Disconnected")
+                            : (AppState.charger.power-known ? "\{round(AppState.charger.negotiated-w)} W" : "—");
+                        is-dim: !AppState.charger.connected || !AppState.charger.power-known;
+                        icon: @image-url("../icons/phosphor/plug.svg");
+                        hint: !AppState.charger.connected ? ""
+                            : (!AppState.charger.power-known ? @tr("Power not reported by the firmware")
+                            : (AppState.charger.max-w > 0 ? @tr("{} · maximum {} W", AppState.charger.port, round(AppState.charger.max-w))
+                            : AppState.charger.port));
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        horizontal-stretch: 1;
+                        if AppState.charger.weak : Banner {
+                            kind: ToastKind.warning;
+                            icon: @image-url("../icons/phosphor/warning.svg");
+                            title: @tr("Weak charger");
+                            message: @tr("The negotiated power is below what this notebook needs. Use the original 65 W charger.");
+                        }
+                        if AppState.charger.adequate : Badge {
+                            text: @tr("Charging is adequate");
+                            tint: Theme.success;
+                        }
+                        if AppState.charger.connected && !AppState.charger.weak && !AppState.charger.adequate : Badge {
+                            text: @tr("Unknown");
+                            tint: Theme.text-secondary;
+                        }
+                    }
+                }
+            }
+
+            // Atalhos.
+            Card {
+                title: @tr("Shortcuts");
+                subtitle: @tr("Quick actions. Changes apply immediately.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/sliders-horizontal.svg");
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Chip {
+                        icon: @image-url("../icons/phosphor/airplane.svg");
+                        text: AppState.battery.travel.active ? @tr("Travel mode on") : @tr("Travel mode");
+                        selected: AppState.battery.travel.active;
+                        is-enabled: AppState.helper.state == HelperState.ok;
+                        clicked => {
+                            if (AppState.battery.travel.active) {
+                                AppState.cancel-travel-mode();
+                            } else {
+                                AppState.start-travel-mode(true, 0);
+                            }
+                        }
+                    }
+                    if AppState.caps.fn-lock : Chip {
+                        icon: @image-url("../icons/phosphor/keyboard.svg");
+                        text: @tr("Fn Lock");
+                        selected: AppState.devices.fn-lock;
+                        is-enabled: AppState.helper.state == HelperState.ok;
+                        clicked => { AppState.set-fn-lock(!AppState.devices.fn-lock); }
+                    }
+                    if AppState.caps.camera : Chip {
+                        icon: @image-url("../icons/phosphor/webcam.svg");
+                        text: @tr("Camera");
+                        selected: AppState.devices.camera-on;
+                        is-enabled: AppState.helper.state == HelperState.ok;
+                        clicked => { AppState.set-camera(!AppState.devices.camera-on); }
+                    }
+                }
+            }
+
+            // Perfis do usuário.
+            Card {
+                title: @tr("User profiles");
+                subtitle: AppState.profiles.length == 0
+                    ? @tr("Create profiles in Rules to combine power, brightness and Fn Lock.")
+                    : @tr("Tap a profile to apply it.");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/user-circle.svg");
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    for profile in AppState.profiles : Chip {
+                        icon: profile.icon == "airplane" ? @image-url("../icons/phosphor/airplane.svg")
+                            : (profile.icon == "lightning" ? @image-url("../icons/phosphor/lightning.svg")
+                            : (profile.icon == "leaf" ? @image-url("../icons/phosphor/leaf.svg")
+                            : (profile.icon == "rocket" ? @image-url("../icons/phosphor/rocket.svg")
+                            : (profile.icon == "user-circle" ? @image-url("../icons/phosphor/user-circle.svg")
+                            : @image-url("../icons/phosphor/house.svg")))));
+                        text: profile.name;
+                        selected: profile.active;
+                        clicked => { AppState.profile-activate(profile.id); }
+                    }
+                }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}

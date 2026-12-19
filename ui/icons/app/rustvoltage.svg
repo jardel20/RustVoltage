@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="fundo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2f3a"/>
+      <stop offset="1" stop-color="#14161b"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#fundo)"/>
+  <!-- corpo da bateria -->
+  <rect x="44" y="82" width="160" height="92" rx="22" fill="none" stroke="#eceef3" stroke-width="14"/>
+  <!-- polo -->
+  <path d="M212 110 h8 a10 10 0 0 1 10 10 v6 a10 10 0 0 1 -10 10 h-8 z" fill="#eceef3"/>
+  <!-- raio -->
+  <path d="M136 92 L94 138 H122 L110 170 L158 118 H129 Z" fill="#d7261e"/>
+</svg>

@@ -1,0 +1,129 @@
+// Gráfico de linha com área preenchida, grade discreta e rótulos.
+// Os caminhos (`line-commands`, `area-commands`) vêm prontos do Rust num viewbox 1000 x 1000.
+import { Theme } from "../theme.slint";
+import { SeriesVm } from "../contract.slint";
+
+export component LineChart inherits Rectangle {
+    in property <SeriesVm> series;
+    in property <color> tint: Theme.accent;
+    in property <string> empty-text: @tr("No data for this period");
+
+    min-height: 200px;
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 6px;
+
+        if root.series.has-data : HorizontalLayout {
+            alignment: end;
+            Text {
+                text: @tr("Latest: {}", root.series.last-value);
+                color: Theme.text;
+                font-size: Theme.font-small;
+                font-weight: 600;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            vertical-stretch: 1;
+
+            // Rótulos do eixo Y.
+            VerticalLayout {
+                width: 56px;
+                Text {
+                    text: root.series.top-label;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-caption;
+                    horizontal-alignment: right;
+                }
+                Rectangle { vertical-stretch: 1; }
+                Text {
+                    text: root.series.mid-label;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-caption;
+                    horizontal-alignment: right;
+                }
+                Rectangle { vertical-stretch: 1; }
+                Text {
+                    text: root.series.bottom-label;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-caption;
+                    horizontal-alignment: right;
+                }
+            }
+
+            plot := Rectangle {
+                horizontal-stretch: 1;
+                clip: true;
+
+                // Grade horizontal discreta (topo, meio, base).
+                Rectangle {
+                    y: 0px;
+                    height: 1px;
+                    width: parent.width;
+                    background: Theme.border;
+                }
+                Rectangle {
+                    y: (parent.height - 1px) / 2;
+                    height: 1px;
+                    width: parent.width;
+                    background: Theme.border;
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    width: parent.width;
+                    background: Theme.border;
+                }
+
+                if root.series.has-data : Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: 1000;
+                    viewbox-height: 1000;
+                    commands: root.series.area-commands;
+                    fill: @linear-gradient(180deg, root.tint.transparentize(0.72) 0%, root.tint.transparentize(1) 100%);
+                }
+                if root.series.has-data : Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: 1000;
+                    viewbox-height: 1000;
+                    commands: root.series.line-commands;
+                    stroke: root.tint;
+                    stroke-width: 2px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                }
+
+                if !root.series.has-data : Text {
+                    text: root.empty-text;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-small;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+            }
+        }
+
+        // Rótulos do eixo X.
+        HorizontalLayout {
+            padding-left: 64px;
+            Text {
+                text: root.series.start-label;
+                color: Theme.text-secondary;
+                font-size: Theme.font-caption;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.series.end-label;
+                color: Theme.text-secondary;
+                font-size: Theme.font-caption;
+                horizontal-alignment: right;
+            }
+        }
+    }
+}

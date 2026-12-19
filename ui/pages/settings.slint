@@ -1,0 +1,241 @@
+// Tela Configurações: aparência, idioma, comportamento, atualização, histórico e notificações.
+import { Theme } from "../theme.slint";
+import { AppState, ActionStatus } from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { SegmentedControl } from "../components/segmented-control.slint";
+import { ToggleRow } from "../components/toggle-row.slint";
+import { Stepper } from "../components/stepper.slint";
+import { PageHeader } from "../components/page-header.slint";
+
+// Linha "rótulo + contador" usada em intervalos e limiares.
+component StepRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <int> value;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <int> step;
+    in property <string> suffix;
+    in property <bool> is-enabled: true;
+    callback changed(int);
+    spacing: 16px;
+    vertical-stretch: 0;
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        horizontal-stretch: 1;
+        Text {
+            text: root.label;
+            color: root.is-enabled ? Theme.text : Theme.text-disabled;
+            font-size: Theme.font-body;
+            font-weight: 500;
+            wrap: word-wrap;
+        }
+        if root.hint != "" : Text {
+            text: root.hint;
+            color: Theme.text-secondary;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+    }
+    Stepper {
+        value: root.value;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        step: root.step;
+        suffix: root.suffix;
+        is-enabled: root.is-enabled;
+        changed(v) => { root.changed(v); }
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    property <int> theme-index: AppState.settings.theme == "light" ? 1 : (AppState.settings.theme == "dark" ? 2 : 0);
+    property <int> language-index: AppState.settings.language == "pt-BR" ? 1 : (AppState.settings.language == "en" ? 2 : 0);
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("Settings");
+                subtitle: @tr("Appearance, behavior and notifications.");
+            }
+
+            HorizontalLayout {
+                spacing: 20px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 20px;
+
+                    Card {
+                        title: @tr("Appearance and language");
+                        has-icon: true;
+                        icon: @image-url("../icons/phosphor/palette.svg");
+
+                        Text { text: @tr("Theme"); color: Theme.text-secondary; font-size: Theme.font-caption; font-weight: 600; }
+                        SegmentedControl {
+                            options: [@tr("System"), @tr("Light"), @tr("Dark")];
+                            current: root.theme-index;
+                            is-enabled: !AppState.actions.settings.busy;
+                            picked(i) => {
+                                AppState.set-setting-text("theme", i == 0 ? "system" : (i == 1 ? "light" : "dark"));
+                            }
+                        }
+                        Text { text: @tr("Language"); color: Theme.text-secondary; font-size: Theme.font-caption; font-weight: 600; }
+                        SegmentedControl {
+                            options: [@tr("System"), @tr("Português"), @tr("English")];
+                            current: root.language-index;
+                            picked(i) => {
+                                AppState.set-setting-text("language", i == 0 ? "system" : (i == 1 ? "pt-BR" : "en"));
+                            }
+                        }
+                    }
+
+                    Card {
+                        title: @tr("Behavior");
+                        has-icon: true;
+                        icon: @image-url("../icons/phosphor/sliders-horizontal.svg");
+                        ToggleRow {
+                            icon: @image-url("../icons/phosphor/cpu.svg");
+                            title: @tr("Advanced mode");
+                            description: @tr("Shows fine CPU settings on the Power screen.");
+                            checked: AppState.settings.advanced;
+                            busy: AppState.actions.settings.busy;
+                            toggled(v) => { AppState.set-setting-bool("advanced", v); }
+                        }
+                        ToggleRow {
+                            icon: @image-url("../icons/phosphor/sidebar-simple.svg");
+                            title: @tr("Start minimized to tray");
+                            description: @tr("Opens without showing the main window.");
+                            checked: AppState.settings.start-minimized;
+                            toggled(v) => { AppState.set-setting-bool("start-minimized", v); }
+                        }
+                        ToggleRow {
+                            icon: @image-url("../icons/phosphor/monitor.svg");
+                            title: @tr("Close to tray");
+                            description: @tr("The close button keeps the app running in the tray.");
+                            checked: AppState.settings.close-to-tray;
+                            toggled(v) => { AppState.set-setting-bool("close-to-tray", v); }
+                        }
+                        if AppState.actions.settings.error != "" : Text {
+                            text: AppState.actions.settings.error;
+                            color: Theme.danger;
+                            font-size: Theme.font-small;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 20px;
+
+                    Card {
+                        title: @tr("Refresh and history");
+                        has-icon: true;
+                        icon: @image-url("../icons/phosphor/timer.svg");
+                        StepRow {
+                            label: @tr("Interval with the window visible");
+                            hint: @tr("How often to read battery and temperature.");
+                            value: AppState.settings.refresh-visible-s;
+                            minimum: 2;
+                            maximum: 10;
+                            step: 1;
+                            suffix: " s";
+                            changed(v) => { AppState.set-setting-int("refresh-visible-s", v); }
+                        }
+                        StepRow {
+                            label: @tr("Interval with the window hidden");
+                            hint: @tr("Less frequent readings to save power.");
+                            value: AppState.settings.refresh-hidden-s;
+                            minimum: 30;
+                            maximum: 120;
+                            step: 10;
+                            suffix: " s";
+                            changed(v) => { AppState.set-setting-int("refresh-hidden-s", v); }
+                        }
+                        StepRow {
+                            label: @tr("Keep history for");
+                            hint: @tr("Days kept in the local database.");
+                            value: AppState.settings.history-days;
+                            minimum: 7;
+                            maximum: 365;
+                            step: 7;
+                            suffix: @tr(" days");
+                            changed(v) => { AppState.set-setting-int("history-days", v); }
+                        }
+                    }
+
+                    Card {
+                        title: @tr("Notifications");
+                        subtitle: @tr("System warnings when a threshold is crossed.");
+                        has-icon: true;
+                        icon: @image-url("../icons/phosphor/bell.svg");
+                        ToggleRow {
+                            icon: @image-url("../icons/phosphor/bell.svg");
+                            title: @tr("Enable notifications");
+                            checked: AppState.settings.notify-enabled;
+                            toggled(v) => { AppState.set-setting-bool("notify-enabled", v); }
+                        }
+                        StepRow {
+                            label: @tr("Low battery");
+                            value: AppState.settings.notify-low-battery;
+                            minimum: 5;
+                            maximum: 50;
+                            step: 5;
+                            suffix: " %";
+                            is-enabled: AppState.settings.notify-enabled;
+                            changed(v) => { AppState.set-setting-int("notify-low-battery", v); }
+                        }
+                        StepRow {
+                            label: @tr("High temperature");
+                            value: AppState.settings.notify-high-temp;
+                            minimum: 60;
+                            maximum: 100;
+                            step: 5;
+                            suffix: " °C";
+                            is-enabled: AppState.settings.notify-enabled;
+                            changed(v) => { AppState.set-setting-int("notify-high-temp", v); }
+                        }
+                        StepRow {
+                            label: @tr("Weak charger");
+                            value: AppState.settings.notify-weak-charger;
+                            minimum: 20;
+                            maximum: 100;
+                            step: 5;
+                            suffix: " W";
+                            is-enabled: AppState.settings.notify-enabled;
+                            changed(v) => { AppState.set-setting-int("notify-weak-charger", v); }
+                        }
+                        StepRow {
+                            label: @tr("Charge cycles");
+                            hint: @tr("Warns when the battery passes this many cycles.");
+                            value: AppState.settings.notify-cycles;
+                            minimum: 100;
+                            maximum: 1000;
+                            step: 50;
+                            suffix: "";
+                            is-enabled: AppState.settings.notify-enabled;
+                            changed(v) => { AppState.set-setting-int("notify-cycles", v); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}

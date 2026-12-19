@@ -1,0 +1,61 @@
+// Tokens de design do RustVoltage. Todo componente lê cores e medidas daqui.
+// `Theme.mode` é definido pelo Rust (preferência salva) e segue o sistema por padrão.
+import { Palette } from "std-widgets.slint";
+
+export enum ThemeMode { system, light, dark }
+
+export global Theme {
+    in-out property <ThemeMode> mode: ThemeMode.system;
+    out property <bool> dark: mode == ThemeMode.dark || (mode == ThemeMode.system && Palette.color-scheme == ColorScheme.dark);
+
+    // Superfícies
+    out property <color> background: dark ? #0e1014 : #f3f4f6;
+    out property <color> sidebar: dark ? #13161c : #ffffff;
+    out property <color> surface: dark ? #171b22 : #ffffff;
+    out property <color> surface-elevated: dark ? #1d222b : #ffffff;
+    out property <color> surface-sunken: dark ? #12151b : #f7f8fa;
+    out property <color> surface-hover: dark ? #222731 : #eef0f4;
+    out property <color> surface-pressed: dark ? #2a303c : #e2e5eb;
+    out property <color> border: dark ? #262c37 : #e4e7ec;
+    out property <color> border-strong: dark ? #353c49 : #cfd4dc;
+    out property <color> shadow: dark ? #00000066 : #1018281f;
+    // Texto
+    out property <color> text: dark ? #eceef3 : #14161b;
+    out property <color> text-secondary: dark ? #9ba3b1 : #5b6372;
+    out property <color> text-disabled: dark ? #5d6575 : #adb3bd;
+    out property <color> text-on-accent: #ffffff;
+    // Destaque (vermelho discreto, sem logotipo de terceiros)
+    out property <color> accent: dark ? #ea3a31 : #d7261e;
+    out property <color> accent-hover: dark ? #f25249 : #bf1f18;
+    out property <color> accent-soft: dark ? #ea3a3129 : #d7261e1a;
+    // Semânticas
+    out property <color> success: dark ? #3fb950 : #1a7f37;
+    out property <color> success-soft: dark ? #3fb95024 : #1a7f3718;
+    out property <color> warning: dark ? #e3b341 : #9a6700;
+    out property <color> warning-soft: dark ? #e3b34124 : #9a670018;
+    out property <color> danger: dark ? #ff7b72 : #cf222e;
+    out property <color> danger-soft: dark ? #ff7b7224 : #cf222e18;
+    out property <color> info: dark ? #6cb6ff : #0969da;
+    out property <color> info-soft: dark ? #6cb6ff24 : #0969da18;
+    // Medidas
+    out property <length> radius-s: 8px;
+    out property <length> radius-m: 12px;
+    out property <length> radius-l: 16px;
+    out property <length> radius-pill: 999px;
+    out property <length> spacing-xs: 4px;
+    out property <length> spacing-s: 8px;
+    out property <length> spacing-m: 16px;
+    out property <length> spacing-l: 24px;
+    out property <length> spacing-xl: 32px;
+    out property <length> sidebar-width: 220px;
+    out property <length> sidebar-collapsed-width: 72px;
+    out property <length> font-caption: 12px;
+    out property <length> font-small: 13px;
+    out property <length> font-body: 15px;
+    out property <length> font-subtitle: 17px;
+    out property <length> font-title: 24px;
+    out property <length> font-display: 40px;
+    out property <duration> anim-fast: 120ms;
+    out property <duration> anim-normal: 200ms;
+    out property <duration> anim-slow: 320ms;
+}

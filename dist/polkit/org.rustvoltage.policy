@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!--
+  Ações do RustVoltage. O helper pede CheckAuthorization com a ação de cada chave.
+
+  allow_active=yes          sessão local ativa: sem senha (ações de bateria e dispositivos)
+  allow_active=auth_admin_keep  sessão local ativa: senha pedida e lembrada (CPU)
+  allow_inactive / allow_any=auth_admin  sessão remota ou sem sessão: senha de administrador
+-->
+<policyconfig>
+
+  <vendor>RustVoltage</vendor>
+
+  <action id="org.rustvoltage.battery">
+    <description>Alterar o modo de carga da bateria</description>
+    <description xml:lang="pt_BR">Alterar o modo de carga da bateria</description>
+    <message>Authentication is required to change the battery charge mode</message>
+    <message xml:lang="pt_BR">É necessária autenticação para alterar o modo de carga da bateria</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+
+  <action id="org.rustvoltage.devices">
+    <description>Alterar dispositivos do notebook</description>
+    <description xml:lang="pt_BR">Alterar dispositivos do notebook</description>
+    <message>Authentication is required to change notebook device settings</message>
+    <message xml:lang="pt_BR">É necessária autenticação para alterar os dispositivos do notebook</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+
+  <action id="org.rustvoltage.cpu">
+    <description>Alterar ajustes avançados de CPU</description>
+    <description xml:lang="pt_BR">Alterar ajustes avançados de CPU</description>
+    <message>Authentication is required to change advanced CPU settings</message>
+    <message xml:lang="pt_BR">É necessária autenticação para alterar os ajustes avançados de CPU</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+
+</policyconfig>

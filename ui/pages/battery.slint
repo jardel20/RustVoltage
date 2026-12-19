@@ -1,0 +1,198 @@
+// Tela Bateria: modo de carga, modo viagem, saúde, ciclos e detalhes técnicos.
+import { Theme } from "../theme.slint";
+import { AppState, ChargeState, HelperState, ToastKind } from "../contract.slint";
+import { Card } from "../components/card.slint";
+import { SegmentedControl } from "../components/segmented-control.slint";
+import { ToggleRow } from "../components/toggle-row.slint";
+import { Button } from "../components/button.slint";
+import { StatTile } from "../components/stat-tile.slint";
+import { ProgressBar } from "../components/bar.slint";
+import { InfoRow } from "../components/info-row.slint";
+import { Banner } from "../components/banner.slint";
+import { PageHeader } from "../components/page-header.slint";
+import { Labels } from "../labels.slint";
+
+export component BatteryPage inherits Rectangle {
+    background: transparent;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: Theme.anim-normal; }
+
+    // Índice do seletor de modo de carga: 0 Fast, 1 Standard, 2 Long_Life.
+    property <int> charge-index: AppState.battery.charge-mode == "Fast" ? 0
+        : (AppState.battery.charge-mode == "Standard" ? 1 : 2);
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 28px;
+            spacing: 20px;
+
+            PageHeader {
+                title: @tr("Battery");
+                subtitle: Labels.charge-state(AppState.battery.state) + " · " + Labels.duration-text(AppState.battery.minutes-remaining);
+            }
+
+            HorizontalLayout {
+                spacing: 20px;
+
+                // Modo de carga: seletor único quando existe charge_types; senão, conservação em chave.
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Charge mode");
+                    subtitle: @tr("Sets how far and how fast the battery charges. Conservation limits charge to about 80%.");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/battery-full.svg");
+
+                    if AppState.caps.charge-type-selector : SegmentedControl {
+                        options: [@tr("Fast"), @tr("Standard"), @tr("Conservation")];
+                        current: root.charge-index;
+                        is-enabled: !AppState.actions.charge-mode.busy && AppState.helper.state == HelperState.ok;
+                        picked(index) => {
+                            AppState.set-charge-mode(index == 0 ? "Fast" : (index == 1 ? "Standard" : "Long_Life"));
+                        }
+                    }
+                    if AppState.caps.charge-type-selector && AppState.actions.charge-mode.error != "" : Text {
+                        text: AppState.actions.charge-mode.error;
+                        color: Theme.danger;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                    if !AppState.caps.charge-type-selector && AppState.caps.conservation-toggle : ToggleRow {
+                        icon: @image-url("../icons/phosphor/battery-full.svg");
+                        title: @tr("Battery conservation");
+                        description: @tr("Limits charge to about 80% to preserve the battery.");
+                        checked: AppState.battery.conservation-on;
+                        busy: AppState.actions.conservation.busy;
+                        unavailable: AppState.helper.state == HelperState.ok ? "" : @tr("Needs the RustVoltage helper.");
+                        error: AppState.actions.conservation.error;
+                        toggled(value) => { AppState.set-conservation-mode(value); }
+                    }
+                    if !AppState.caps.charge-type-selector && !AppState.caps.conservation-toggle : ToggleRow {
+                        icon: @image-url("../icons/phosphor/battery-full.svg");
+                        title: @tr("Charge mode");
+                        checked: false;
+                        unavailable: @tr("This machine does not expose a charge mode.");
+                    }
+                }
+
+                // Modo viagem.
+                Card {
+                    horizontal-stretch: 1;
+                    title: @tr("Travel mode");
+                    subtitle: AppState.battery.travel.active
+                        ? (AppState.battery.travel.until-full
+                            ? @tr("Charging to 100%. Turns off by itself when full.")
+                            : @tr("Charging to 100% for a set time. {} left.", Labels.duration-text(AppState.battery.travel.minutes-left)))
+                        : @tr("Turns conservation off and charges to 100% before a trip.");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/airplane.svg");
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        if !AppState.battery.travel.active : Button {
+                            text: @tr("Charge to full");
+                            primary: true;
+                            icon: @image-url("../icons/phosphor/battery-charging.svg");
+                            is-enabled: (AppState.caps.conservation-toggle || AppState.caps.charge-type-selector) && AppState.helper.state == HelperState.ok;
+                            busy: AppState.actions.travel.busy;
+                            clicked => { AppState.start-travel-mode(true, 0); }
+                        }
+                        if !AppState.battery.travel.active : Button {
+                            text: @tr("For 4 hours");
+                            is-enabled: (AppState.caps.conservation-toggle || AppState.caps.charge-type-selector) && AppState.helper.state == HelperState.ok;
+                            busy: AppState.actions.travel.busy;
+                            clicked => { AppState.start-travel-mode(false, 4); }
+                        }
+                        if AppState.battery.travel.active : Button {
+                            text: @tr("Cancel travel mode");
+                            danger: true;
+                            busy: AppState.actions.travel.busy;
+                            clicked => { AppState.cancel-travel-mode(); }
+                        }
+                    }
+                    if AppState.actions.travel.error != "" : Text {
+                        text: AppState.actions.travel.error;
+                        color: Theme.danger;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // Saúde e ciclos.
+            HorizontalLayout {
+                spacing: 20px;
+                Card {
+                    horizontal-stretch: 2;
+                    title: @tr("Battery health");
+                    subtitle: @tr("Current capacity compared with the factory capacity.");
+                    has-icon: true;
+                    icon: @image-url("../icons/phosphor/heartbeat.svg");
+                    VerticalLayout {
+                        spacing: 10px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: "\{round(AppState.battery.health-percent)} %";
+                                color: Theme.text;
+                                font-size: Theme.font-display;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "\{round(AppState.battery.energy-full-wh)} Wh / \{round(AppState.battery.energy-design-wh)} Wh";
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-small;
+                                vertical-alignment: bottom;
+                            }
+                        }
+                        ProgressBar {
+                            value: AppState.battery.health-percent;
+                            tint: AppState.battery.health-percent >= 80 ? Theme.success : (AppState.battery.health-percent >= 60 ? Theme.warning : Theme.danger);
+                        }
+                    }
+                }
+                StatTile {
+                    horizontal-stretch: 1;
+                    icon: @image-url("../icons/phosphor/arrow-clockwise.svg");
+                    label: @tr("Charge cycles");
+                    value: AppState.battery.cycles >= 0 ? "\{AppState.battery.cycles}" : @tr("Unavailable");
+                    is-dim: AppState.battery.cycles < 0;
+                    tint: Theme.info;
+                    hint: @tr("Count reported by the battery");
+                }
+            }
+
+            // Detalhes técnicos.
+            Card {
+                title: @tr("Technical details");
+                has-icon: true;
+                icon: @image-url("../icons/phosphor/info.svg");
+                HorizontalLayout {
+                    spacing: 32px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        InfoRow { label: @tr("Current energy"); value: "\{round(AppState.battery.energy-now-wh * 10) / 10} Wh"; }
+                        InfoRow { label: @tr("Full energy"); value: "\{round(AppState.battery.energy-full-wh * 10) / 10} Wh"; }
+                        InfoRow { label: @tr("Design energy"); value: "\{round(AppState.battery.energy-design-wh * 10) / 10} Wh"; }
+                        InfoRow { label: @tr("Power draw"); value: "\{round(AppState.battery.power-w * 10) / 10} W"; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        InfoRow { label: @tr("Voltage"); value: "\{round(AppState.battery.voltage-v * 100) / 100} V"; }
+                        InfoRow { label: @tr("Technology"); value: AppState.battery.technology; }
+                        InfoRow { label: @tr("Manufacturer"); value: AppState.battery.manufacturer; }
+                        InfoRow { label: @tr("Model"); value: AppState.battery.model; }
+                        InfoRow { label: @tr("Serial number"); value: AppState.battery.serial; }
+                    }
+                }
+            }
+
+            Rectangle { height: 8px; }
+        }
+    }
+}

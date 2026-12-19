@@ -1,0 +1,90 @@
+// Controle deslizante inteiro. `value` é somente entrada; ao soltar emite `committed(valor)`.
+// Durante o arraste mostra uma prévia local, sem gravar nada.
+import { Theme } from "../theme.slint";
+
+export component StyledSlider inherits Rectangle {
+    in property <float> value: 0;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <string> suffix: "";
+    in property <bool> is-enabled: true;
+    callback committed(float);
+
+    property <bool> dragging: false;
+    property <float> preview: 0;
+    property <float> shown: root.dragging ? root.preview : root.value;
+    property <float> fraction: max(0, min(1, (root.shown - root.minimum) / max(1, root.maximum - root.minimum)));
+    property <length> track-width: root.width - 64px;
+
+    height: 30px;
+    min-width: 160px;
+    opacity: root.is-enabled ? 1 : 0.45;
+
+    // Trilha.
+    Rectangle {
+        x: 0px;
+        y: (root.height - 6px) / 2;
+        width: root.track-width;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.dark ? #2e3541 : #dde1e7;
+
+        Rectangle {
+            x: 0px;
+            width: parent.width * root.fraction;
+            height: 100%;
+            border-radius: 3px;
+            background: Theme.accent;
+        }
+    }
+
+    // Botão.
+    Rectangle {
+        x: root.track-width * root.fraction - 9px;
+        y: (root.height - 18px) / 2;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: #ffffff;
+        drop-shadow-blur: root.dragging ? 8px : 4px;
+        drop-shadow-color: #00000050;
+        drop-shadow-offset-y: 1px;
+        animate x { duration: root.dragging ? 0ms : Theme.anim-fast; }
+    }
+
+    // Valor à direita.
+    Text {
+        x: root.track-width + 12px;
+        width: 52px;
+        text: "\{round(root.shown)}\{root.suffix}";
+        color: Theme.text;
+        font-size: Theme.font-small;
+        font-weight: 600;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        x: 0px;
+        width: root.track-width;
+        height: root.height;
+        enabled: root.is-enabled;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.dragging = true;
+                root.preview = root.minimum + (root.maximum - root.minimum) * max(0, min(1, self.mouse-x / root.track-width));
+            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                if (root.dragging) {
+                    root.dragging = false;
+                    root.committed(round(root.preview));
+                }
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.preview = root.minimum + (root.maximum - root.minimum) * max(0, min(1, self.mouse-x / root.track-width));
+            }
+        }
+    }
+}
